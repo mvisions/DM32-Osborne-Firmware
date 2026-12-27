@@ -17,7 +17,7 @@ READELF := $(CROSS)readelf
 NM      := $(CROSS)nm
 SIZE    := $(CROSS)size
 
-BUILD       ?= build-osborne-2.4.21
+BUILD       ?= build-osborne-2.4.34
 TARGET_NAME := osborne
 TARGET      := $(BUILD)/$(TARGET_NAME)
 
@@ -191,7 +191,7 @@ $(BUILD)/%.o: %.S
 
 # This source tree is nested in the user's parent workspace, so don't report that unrelated repository's commit as
 # Osborne's revision. Override GITVERSION for a separately tagged Osborne build.
-GITVERSION ?= 2.4.33
+GITVERSION ?= 2.4.34
 # The firmware information also shows the build time. cable_link.c embeds the same version for the CPS; rebuild both.
 $(BUILD)/app/firmware_info.o $(BUILD)/app/cli.o $(BUILD)/services/cable_link.o $(BUILD)/services/debug_log.o: CFLAGS += $(if $(GITVERSION),-DGITVERSION=$(GITVERSION))
 $(BUILD)/app/firmware_info.o $(BUILD)/app/cli.o $(BUILD)/services/cable_link.o $(BUILD)/services/debug_log.o: FORCE

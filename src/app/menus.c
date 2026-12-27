@@ -57,6 +57,9 @@
 #include "menus.h"
 #include "lockouts.h"
 #include "chess.h"
+#include "home_memory.h"
+#include "radio.h"
+#include "tx_screen.h"
 
 #define TIMEZONE_UTC      64   // timezone: lower 7 bits, quarters of an hour from UTC - 64
 #define TIMEZONE_LOCAL    0x80 // timezone: show the local time
@@ -437,17 +440,45 @@ static bool main_menu_keys(const ui_event_t *ev)
     return false;
 }
 
+static void sos_select(void)
+{
+    codeplug_channel_t channel;
+
+    tx_screen_confirm_sos(radio_get_channel(&channel) ? &channel : NULL);
+}
+
+static const ui_custom_t sos_action = {.select = sos_select};
+
+static void home_memory_select(void)
+{
+    home_memory_open();
+}
+
+static const ui_custom_t home_memory_action = {.select = home_memory_select};
+
+static const ui_item_t utilities_items[] = {
+    {TEXT_SOS, ICONS_TX, UI_ITEM_CUSTOM, &sos_action, NULL},
+    {TEXT_FLASHLIGHT, ICONS_DISPLAY, UI_ITEM_SCREEN, &flashlight_screen, NULL},
+    {TEXT_CHESS, ICONS_COUNT, UI_ITEM_SCREEN, &chess_screen, NULL},
+    {TEXT_GO_HOME, ICONS_LOCATION, UI_ITEM_CUSTOM, &home_memory_action, NULL},
+};
+
+static const ui_list_t utilities = {
+    .title = TEXT_UTILITIES,
+    .items = utilities_items,
+    .count = sizeof(utilities_items) / sizeof(utilities_items[0]),
+};
+
 static const ui_item_t main_menu_items[] = {
     {TEXT_ZONES, ICONS_ZONE, UI_ITEM_SCREEN, &pick_list_screen, (void *)&zone_list},
     {TEXT_DUAL_WATCH, ICONS_COUNT, UI_ITEM_SCREEN, &dual_watch_screen, NULL},
     {TEXT_FM_RADIO, ICONS_FM_RADIO, UI_ITEM_SCREEN, &fm_radio_screen, NULL},
-    {TEXT_FLASHLIGHT, ICONS_DISPLAY, UI_ITEM_SCREEN, &flashlight_screen, NULL},
+    {TEXT_UTILITIES, ICONS_DISPLAY, UI_ITEM_LIST, &utilities, NULL},
     {TEXT_OPTIONS, ICONS_SETTINGS, UI_ITEM_LIST, &options, NULL},
     {TEXT_CONTACTS, ICONS_TALKGROUP, UI_ITEM_LIST, &contacts_menu, NULL},
     {TEXT_RSSI, ICONS_SIGNAL, UI_ITEM_SCREEN, &rssi_screen, NULL},
     {TEXT_FIRMWARE_INFO, ICONS_INFO, UI_ITEM_SCREEN, &firmware_info_screen, NULL},
     {TEXT_SMS, ICONS_MAIL, UI_ITEM_CUSTOM, &sms_menu_entry, NULL},
-    {TEXT_CHESS, ICONS_COUNT, UI_ITEM_SCREEN, &chess_screen, NULL},
     {TEXT_LAST_HEARD, ICONS_HISTORY, UI_ITEM_SCREEN, &last_heard_screen, NULL},
     {TEXT_RADIO_INFO, ICONS_RADIO_INFO, UI_ITEM_SCREEN, &radio_info_screen, NULL},
     {TEXT_SATELLITE, ICONS_SATELLITE, UI_ITEM_SCREEN, &satellite_screen, NULL},
@@ -459,7 +490,7 @@ static const ui_item_t main_menu_items_hidden[] = {
     {TEXT_ZONES, ICONS_ZONE, UI_ITEM_SCREEN, &pick_list_screen, (void *)&zone_list},
     {TEXT_DUAL_WATCH, ICONS_COUNT, UI_ITEM_SCREEN, &dual_watch_screen, NULL},
     {TEXT_FM_RADIO, ICONS_FM_RADIO, UI_ITEM_SCREEN, &fm_radio_screen, NULL},
-    {TEXT_FLASHLIGHT, ICONS_DISPLAY, UI_ITEM_SCREEN, &flashlight_screen, NULL},
+    {TEXT_UTILITIES, ICONS_DISPLAY, UI_ITEM_LIST, &utilities, NULL},
     {TEXT_OPTIONS, ICONS_SETTINGS, UI_ITEM_LIST, &options, NULL},
     {TEXT_CONTACTS, ICONS_TALKGROUP, UI_ITEM_LIST, &contacts_menu, NULL},
     {TEXT_RSSI, ICONS_SIGNAL, UI_ITEM_SCREEN, &rssi_screen, NULL},
@@ -496,9 +527,9 @@ static const struct {
     uint8_t menu;
     const ui_item_t *item;
 } quick_menus[] = {
-    {1, &main_menu_items[5]},  {2, &main_menu_items[0]},  {3, &main_menu_items[10]}, {4, &main_menu_items[6]},
+    {1, &main_menu_items[5]},  {2, &main_menu_items[0]},  {3, &main_menu_items[9]},  {4, &main_menu_items[6]},
     {5, &main_menu_items[4]},                             {7, &options_items[0]},    {8, &options_items[1]},
-    {9, &options_items[2]},    {10, &options_items[3]},   {11, &main_menu_items[11]}, {12, &main_menu_items[12]},
+    {9, &options_items[2]},    {10, &options_items[3]},   {11, &main_menu_items[10]}, {12, &main_menu_items[11]},
     {19, &options_items[6]},   {23, &channel_details_item}, {24, &main_menu_items[7]},
     {25, &options_items[8]},   {26, &main_menu_items[2]}, // 20, the theme: not here (the design's colours)
 };

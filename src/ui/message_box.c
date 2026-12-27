@@ -101,6 +101,9 @@ static void draw(void)
         case MESSAGE_BOX_YES_NO:
             bars_draw_keys(text(TEXT_YES), text(TEXT_NO));
             break;
+        case MESSAGE_BOX_CONFIRM:
+            bars_draw_keys(text(TEXT_UI_OK), text(TEXT_UI_CANCEL));
+            break;
         default:
             bars_draw_keys(NULL, NULL);
             break;

@@ -45,6 +45,7 @@
 
 #define ADDR_QUICK_KEYS 0x7524
 #define QUICK_KEY_MENU  0x8000
+#define QUICK_KEY_SOS_DIGIT 1 // reserved: SK2+1 is the direct SOS shortcut on the channel and VFO screens
 #define MENU_OF(v)      (((v) >> 10) & 0x1F)
 #define ENTRY_OF(v)     ((v) & 0x3FF)
 #define MENU_ZONE_LIST  2 // the main firmware's MENU_ZONE_LIST
@@ -151,6 +152,10 @@ bool quick_keys_store_item(const ui_event_t *ev, const ui_item_t *item)
         return false;
     }
     if (release && !ev->long_press) {
+        if (digit == QUICK_KEY_SOS_DIGIT) {
+            ui_key_beep(SOUND_ERROR);
+            return true;
+        }
         menu = menus_quick_id(item);
         if (menu < 0) {
             ui_key_beep(SOUND_ERROR);
@@ -170,6 +175,10 @@ bool quick_keys_store_pick(const ui_event_t *ev, const ui_pick_list_t *pick, int
         return false;
     }
     if (release && !ev->long_press) {
+        if (digit == QUICK_KEY_SOS_DIGIT) {
+            ui_key_beep(SOUND_ERROR);
+            return true;
+        }
         if (pick == &zone_list) {
             store(digit, (uint16_t)(QUICK_KEY_MENU | (MENU_ZONE_LIST << 10) | ((index + 1) & 0x3FF)));
         } else {
@@ -188,6 +197,10 @@ bool quick_keys_store_contact(const ui_event_t *ev, int index)
         return false;
     }
     if (release && !ev->long_press) {
+        if (digit == QUICK_KEY_SOS_DIGIT) {
+            ui_key_beep(SOUND_ERROR);
+            return true;
+        }
         store(digit, (uint16_t)index);
     }
     return true;

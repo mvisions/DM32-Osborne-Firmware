@@ -42,4 +42,9 @@ void tx_screen_open(const char *label, const char *title, const codeplug_channel
 // 0xFF after the last one, up to CODEPLUG_DTMF_CODE_LENGTH. FM channels only: false on DMR or without a channel.
 bool tx_screen_send_dtmf(const uint8_t *code);
 
+// SOS Morse: menu entry asks for confirmation; SK2+1 sends immediately. FM only, on the currently tuned channel/VFO,
+// with the normal TX checks; the short sequence ends by itself and returns to the screen that opened it.
+void tx_screen_confirm_sos(const codeplug_channel_t *channel);
+bool tx_screen_send_sos(const codeplug_channel_t *channel);
+
 #endif

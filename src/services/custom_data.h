@@ -54,6 +54,7 @@
 #define CUSTOM_DATA_TYPE_DSTAR           0x4454000A // dstar_radio.c: the D-STAR settings (dstar_radio.h)
 #define CUSTOM_DATA_TYPE_P25_KEYS         0x4454000C // p25_crypto.c: experimental P25 keys by KID
 #define CUSTOM_DATA_TYPE_TETRA_MEM        0x4454000D // m17forge_tetra_radio.c: TMO/DMO filter and group memories
+#define CUSTOM_DATA_TYPE_HOME_MEMORY      0x4454000E // app/home_memory.c: saved GPS destinations
 #define CUSTOM_DATA_TYPE_MENU_PLACES     0x4D454E55 // list.c ("MENU")
 
 uint32_t custom_data_find(uint32_t type, uint32_t *length);                  // the data address in the window; 0: none

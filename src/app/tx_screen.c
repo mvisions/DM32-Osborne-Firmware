@@ -46,6 +46,7 @@
 #include "sound.h"
 #include "dmr.h"
 #include "frame_values.h"
+#include "message_box.h"
 #include "tx_target.h"
 #include "codeplug.h"
 #include "tx_screen.h"
@@ -81,6 +82,9 @@
 
 #define FLAG4_WIDE 0x02
 #define TONE_BURST_HZ 1750
+#define SOS_TONE_HZ   1000
+#define SOS_DOT_MS    240 // slower, clearly visible white/black Morse on the LCD as well as audible/on air
+#define SOS_SYMBOLS   9
 #define BEEP_DMR_TX_START 0x01 // settings.beep_options
 #define BEEP_POLL_MS      10
 #define LATCH_END_MS      3000 // latched: the timeout / no repeater page closes by itself after this
@@ -115,8 +119,13 @@ static struct {
     uint8_t length;
     uint8_t position;
     bool in_tone;
+    bool sos;
     codeplug_dtmf_durations_t durations;
 } sequence;
+
+static codeplug_channel_t sos_confirm_channel;
+static message_box_t sos_question;
+static char sos_confirm_frequency[24];
 
 #define DTMF_STAR 14
 #define DTMF_HASH 15
@@ -178,9 +187,73 @@ bool tx_screen_send_dtmf(const uint8_t *code)
     sequence.length = length;
     sequence.position = 0;
     sequence.in_tone = false;
+    sequence.sos = false;
     codeplug_get_dtmf_durations(&sequence.durations);
     tx_screen_open("DTMF", shown, &channel);
     return true;
+}
+
+static bool send_sos_on(const codeplug_channel_t *channel)
+{
+    if (lock_screen_refuses_tx()) {
+        ui_key_beep(SOUND_ERROR);
+        return false;
+    }
+    if (!channel || (channel->mode != CODEPLUG_MODE_FM)) {
+        ui_notify(TEXT_SOS, TEXT_SOS_FM_ONLY, UI_NOTICE_ERROR, 3000);
+        return false;
+    }
+
+    memset(&sequence, 0, sizeof(sequence));
+    sequence.length = SOS_SYMBOLS;
+    sequence.sos = true;
+    tx_screen_open(text(TEXT_SOS), text(TEXT_SOS_SENDING), channel);
+    return true;
+}
+
+bool tx_screen_send_sos(const codeplug_channel_t *channel)
+{
+    if (!channel) {
+        ui_notify(TEXT_SOS, TEXT_SOS_NO_CHANNEL, UI_NOTICE_ERROR, 3000);
+        return false;
+    }
+    return send_sos_on(channel);
+}
+
+static void sos_confirmed(bool yes)
+{
+    if (yes) {
+        (void)send_sos_on(&sos_confirm_channel);
+    }
+}
+
+void tx_screen_confirm_sos(const codeplug_channel_t *channel)
+{
+    char frequency[16];
+
+    if (lock_screen_refuses_tx()) {
+        ui_key_beep(SOUND_ERROR);
+        return;
+    }
+    if (!channel) {
+        ui_notify(TEXT_SOS, TEXT_SOS_NO_CHANNEL, UI_NOTICE_ERROR, 3000);
+        return;
+    }
+    if (channel->mode != CODEPLUG_MODE_FM) {
+        ui_notify(TEXT_SOS, TEXT_SOS_FM_ONLY, UI_NOTICE_ERROR, 3000);
+        return;
+    }
+
+    memcpy(&sos_confirm_channel, channel, sizeof(sos_confirm_channel));
+    digit_entry_format_frequency(channel->tx_freq, frequency, sizeof(frequency));
+    snprintf(sos_confirm_frequency, sizeof(sos_confirm_frequency), "%s MHz", frequency);
+    sos_question = (message_box_t){.title = text(TEXT_SOS),
+                                   .line1 = text(TEXT_SOS_CONFIRM),
+                                   .line2 = sos_confirm_frequency,
+                                   .colour = THEME_COLOUR_WARNING,
+                                   .buttons = MESSAGE_BOX_CONFIRM,
+                                   .answered = sos_confirmed};
+    ui_push(&message_box_screen, &sos_question);
 }
 
 // dtmfGetToneDuration() / dtmfProcess(): a tone and a pause of half the digit time each; the first digit longer by
@@ -188,6 +261,28 @@ bool tx_screen_send_dtmf(const uint8_t *code)
 // the next step, 0: done.
 static uint32_t sequence_step(void)
 {
+    static const uint8_t tone_units[SOS_SYMBOLS] = {1, 1, 1, 3, 3, 3, 1, 1, 1};
+    static const uint8_t gap_units[SOS_SYMBOLS] = {1, 1, 3, 1, 1, 3, 1, 1, 3};
+
+    if (sequence.sos) {
+        if (sequence.position >= sequence.length) {
+            return 0;
+        }
+        if (sequence.in_tone) {
+            uint8_t gap = gap_units[sequence.position];
+
+            radio_tx_signal(RADIO_TX_SILENT, 0); // do not put microphone audio between the Morse elements
+            sound_play_dtmf(0, 0);
+            sequence.in_tone = false;
+            sequence.position++;
+            return gap ? ((uint32_t)gap * SOS_DOT_MS) : 0;
+        }
+        radio_tx_signal(SOS_TONE_HZ, 0);
+        sound_play_dtmf(SOS_TONE_HZ, 0);
+        sequence.in_tone = true;
+        return (uint32_t)tone_units[sequence.position] * SOS_DOT_MS;
+    }
+
     uint32_t half = 1000 / (sequence.durations.rate * 2);
 
     if (sequence.in_tone) {
@@ -258,13 +353,16 @@ static void start(void)
     }
     if (sequence.length) {
         radio_transmit_plain(); // the DTMF alone, as the main firmware
+        if (sequence.sos) {
+            radio_tx_signal(RADIO_TX_SILENT, 0); // key the carrier without opening the microphone
+        }
     } else {
         radio_transmit(true);
     }
     tx.start_ms = systime_get_ms();
     tx.state = TX_ON;
     // a sequence: the first digit delay (x 100 ms) first, the preamble
-    ui_timer_start(sequence.length ? (sequence.durations.first_digit_delay * 100U) : 1000);
+    ui_timer_start(sequence.sos ? 0 : sequence.length ? (sequence.durations.first_digit_delay * 100U) : 1000);
 }
 
 // The DTMF pair of a keypad key (low, high); false: not a DTMF key
@@ -330,7 +428,7 @@ static bool handle_sequence(const ui_event_t *ev)
         next = (tx.state == TX_ON) ? sequence_step() : 0;
         if (next != 0) {
             ui_timer_start(next);
-            return sequence.in_tone; // the timer drawn at each digit
+            return sequence.sos || sequence.in_tone; // SOS redraws both Morse phases; DTMF draws its tones
         }
     } else if ((ev->type != UI_EVENT_KEY_PRESS) || (ev->key != UI_KEY_RED)) {
         return false; // no other key while sending; refused: RED goes back
@@ -462,11 +560,12 @@ static void leave(void)
         signal_key = UI_KEY_COUNT;
     }
     if (sequence.length) {
-        radio_tx_signal(0, 0);
+        radio_tx_signal(sequence.sos ? RADIO_TX_SILENT : 0, 0);
         sound_play(NULL);
         sequence.in_tone = false;
     }
     sequence.length = 0;
+    sequence.sos = false;
     stop();
     tx.state = TX_REFUSED;
 }
@@ -585,6 +684,23 @@ static void draw_timer(void)
     }
 }
 
+// The LCD's white/black keying follows the Morse tone: white during a dot/dash, black for its gaps. Keep the
+// translated status and actual TX frequency readable in both phases, independent of the selected theme.
+static void draw_sos(void)
+{
+    uint16_t background = sequence.in_tone ? 0xFFFF : 0x0000;
+    uint16_t foreground = sequence.in_tone ? 0x0000 : 0xFFFF;
+    char frequency[24];
+    char value[16];
+
+    draw_fill_rect_rgb(0, 0, FB_WIDTH, FB_HEIGHT, background);
+    (void)font_draw_text(FB_WIDTH / 2, 28, text(TEXT_SOS), &font_roboto32_bold, FONT_ALIGN_CENTER, foreground);
+    (void)font_draw_text(FB_WIDTH / 2, 88, text(TEXT_SOS_SENDING), &font_roboto17, FONT_ALIGN_CENTER, foreground);
+    digit_entry_format_frequency(tx.channel.tx_freq, value, sizeof(value));
+    snprintf(frequency, sizeof(frequency), "%s MHz", value);
+    (void)font_draw_text(FB_WIDTH / 2, 132, frequency, &font_roboto24_bold, FONT_ALIGN_CENTER, foreground);
+}
+
 // A chip under the card, when it fits (a long contact name)
 static void chip_add(icons_id_t icon, const char *chip_text, theme_colour_t colour, bool strong)
 {
@@ -601,6 +717,10 @@ static void draw(void)
     char ts[8];
     char cc[12];
 
+    if (sequence.sos && (tx.state == TX_ON)) {
+        draw_sos();
+        return;
+    }
     if ((tx.state == TX_REFUSED) || (tx.state == TX_TIMEOUT) || (tx.state == TX_NO_REPEATER)) {
         draw_refused();
         return;

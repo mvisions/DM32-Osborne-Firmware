@@ -41,6 +41,7 @@ typedef enum {
     MESSAGE_BOX_OK,     // the left key or a short press of the right key closes it (yes)
     MESSAGE_BOX_YES_NO, // the left key: yes, the right key: no
     MESSAGE_BOX_NONE,   // no keys (they are swallowed): closed by close_ms or by the code (ui_pop())
+    MESSAGE_BOX_CONFIRM, // the left key: OK, the right key: cancel
 } message_box_buttons_t;
 
 typedef struct {

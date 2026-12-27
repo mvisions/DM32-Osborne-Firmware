@@ -844,8 +844,24 @@ static bool do_action(keymap_action_t action)
 
 static bool handle_key(const ui_event_t *ev)
 {
-    keymap_action_t action = keymap_action(ev, KEYMAP_SCREEN_VFO);
+    keymap_action_t action;
     bool press = (ev->type == UI_EVENT_KEY_PRESS) || (ev->type == UI_EVENT_KEY_REPEAT);
+
+    // SK2+1 is the direct SOS shortcut (the menu's SOS item asks for confirmation).
+    if ((ev->key == UI_KEY_1) && (ev->modifiers & UI_MODIFIER_SK2) &&
+        ((ev->type == UI_EVENT_KEY_PRESS) || (ev->type == UI_EVENT_KEY_REPEAT) ||
+         (ev->type == UI_EVENT_KEY_LONG) || (ev->type == UI_EVENT_KEY_RELEASE))) {
+        (void)keymap_action(ev, KEYMAP_SCREEN_VFO); // keep keymap modifier bookkeeping consistent
+        if (ev->type == UI_EVENT_KEY_RELEASE) {
+            scan_stop(&scan);
+            digit_entry_stop(&entry);
+            tone_scan.active = false;
+            changed();
+            (void)tx_screen_send_sos(&radio_ch);
+        }
+        return true;
+    }
+    action = keymap_action(ev, KEYMAP_SCREEN_VFO);
 
     if (ev->type == UI_EVENT_KEY_PRESS) {
         green_down |= (ev->key == UI_KEY_GREEN);
