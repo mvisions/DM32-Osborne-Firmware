@@ -7,7 +7,7 @@ Código fuente del firmware Osborne para Baofeng DM-32/DM-32UV (HR_C7000 / CK803
 - TETRA Voice está disponible en VFO y canales.
 - Cada canal guarda TMO/DMO en su ficha.
 - En VFO TETRA, `*` mantenido alterna TMO/DMO; esa asignación no afecta al modo canal.
-- El código incluye el receptor y el decodificador ACELP. Los datos de codebook de terceros no se distribuyen en el código fuente; la imagen Osborne conserva las tablas TETRA Voice restauradas en 2.4.32.
+- El código fuente incluye el receptor, el decodificador ACELP y las tablas TETRA Voice con su atribución.
 
 ## Ajedrez Online DMR
 
@@ -24,11 +24,11 @@ cd src
 make CROSS=csky-elfabiv2- GITVERSION=2.4.34 BUILD=build-osborne-2.4.34
 ```
 
-El resultado es `src/build-osborne-2.4.34/osborne.bin`. La compilación de fuente deja vacío el espacio de codebook TETRA; para una imagen propia, consulta [docs/tetra.md](docs/tetra.md) y usa únicamente datos que tengas permiso para utilizar.
+El resultado base es `src/build-osborne-2.4.34/osborne.bin`. Para generar la imagen con voz TETRA, ejecuta `make CROSS=csky-elfabiv2- GITVERSION=2.4.34 BUILD=build-osborne-2.4.34 build-osborne-2.4.34/osborne_tetra.bin`; consulta [docs/tetra.md](docs/tetra.md).
 
 ## Release
 
-La versión 2.4.34 añade SOS Morse con aviso visual y **Ir a casa**, que guarda destinos GPS con nombre y muestra flecha de rumbo y proximidad. CPS 2.4.34 puede leer, editar y escribir estos destinos. El binario oficial conserva las tablas TETRA ACELP de 2.4.33; compilar solo desde el código fuente deja reservado ese bloque. Consulta [RELEASE-NOTES-v2.4.34.md](RELEASE-NOTES-v2.4.34.md) y [VERSION.txt](VERSION.txt).
+La versión 2.4.34 añade SOS Morse con aviso visual y **Ir a casa**, que guarda destinos GPS con nombre y muestra flecha de rumbo y proximidad. CPS 2.4.34 puede leer, editar y escribir estos destinos. La fuente incluye las tablas TETRA ACELP redistribuidas con autorización y atribución. Consulta [RELEASE-NOTES-v2.4.34.md](RELEASE-NOTES-v2.4.34.md) y [VERSION.txt](VERSION.txt).
 
 Para que el CPS instale automáticamente nuevas versiones, cada Release de firmware debe publicar `osbornedmr.bin`, `updater.bin`, `dumper.bin` y `VERSION.txt` con esos nombres exactos. El CPS sincroniza la release estable más reciente cada hora.
 

@@ -25,14 +25,13 @@ The register and signal-path facts are documented in [M17Forge's TETRA specifica
 
 ## Licensing and speech tables
 
-The M17Forge `core/tetra` snapshot at commit `3e383b9e04e423e4b1b18edf9c8d66117c0fd8e0` is copied under `src/third_party/m17forge/tetra`; its per-file SPDX notices and `THIRD_PARTY` attribution are preserved. GPL-3.0-or-later and MIT license texts are in `src/third_party/m17forge/LICENSES`. The Osborne RF drivers and UI remain from the Osborne 1.0 source line. Redistribution rights still need resolving before sharing source or firmware outside the private project.
+The M17Forge `core/tetra` snapshot at commit `3e383b9e04e423e4b1b18edf9c8d66117c0fd8e0` is copied under `src/third_party/m17forge/tetra`; its per-file SPDX notices and `THIRD_PARTY` attribution are preserved. GPL-3.0-or-later and MIT license texts are in `src/third_party/m17forge/LICENSES`. The TETRA table-data redistribution authorization is recorded in `tools/data/THIRD_PARTY.md`; other third-party components retain their own notices and licenses.
 
-The TETRA ACELP codebooks are data from ETSI's EN 300 395-2; the normal image reserves their 8,976-byte slot but leaves it erased. `tools/tetra_tables.py` can fill that slot from an ETSI archive the user supplies, or from the matching four tables in the local OpenDMR 0.13 source provided alongside this tree. It only copies the numeric tables into the reserved image slot; it does not import OpenDMR's decoder. The generated table block/image is for the user's own radio, not to pass on; release tooling must never package it. For a private image from the supplied local source:
+The four TETRA ACELP codebook arrays from ETSI EN 300 395-2 are included as data in `tools/data/tetra_codebooks.c`, with source attribution and redistribution authorization confirmed to the maintainer. This is table data only; it does not include OpenDMR's decoder. The normal build reserves an 8,976-byte slot; `tools/tetra_tables.py` packs these arrays into that slot for the TETRA-enabled release image. To reproduce that image from a normal source build:
 
 ```sh
-# Run in MSYS2 Bash from this source directory:
-python tools/tetra_tables.py --opendmr-codebooks ../../OpenDMR-0.13.0/src/services/tetra_codebooks.c --image src/build-osborne-2.4.19/osborne.bin -o ../../.tmp/osbornedmr-tetra-private.bin
-python tools/debug/fw_update.py ../../.tmp/osbornedmr-tetra-private.bin --port COM6
+# Run in MSYS2 Bash from the firmware repository:
+make -C src CROSS=csky-elfabiv2- GITVERSION=2.4.34 BUILD=build-osborne-2.4.34 build-osborne-2.4.34/osborne_tetra.bin
 ```
 
 ## ETSI synchronization patterns
@@ -69,7 +68,7 @@ The split q-fields must be interpreted at their burst positions, not concatenate
 - TETRA wide-tap hooks: the 32 kHz clock, FD6818 filter, and shared receiver timing path are implemented. The session snapshots and checks the register changes, retries failed restores, and refuses to start on unknown/unsupported transceivers; the RX-only TETRA channel mode uses this path. It has not been validated on a radio.
 - The M17Forge TETRA core already included in Osborne 1.0 is copied under `src/third_party/m17forge/tetra` and connected through `src/services/m17forge_tetra_radio.c`: the HR_C7000 wide tap feeds TMO/DMO burst decoding, the control-channel parser and trunk follower; the follower requests RF retunes through the radio task.
 - The `TETRA` channel/VFO mode is stored with the Osborne tag `0xA9`, marked receive-only, and starts/stops the wide-tap receiver with the channel. Channel details select TMO or DMO. Older CPS versions do not recognize `0xA9`; do not rewrite TETRA channels with one.
-- TETRA uses the existing M17Forge π/4-DQPSK receiver and voice decoder. The CPS's `TETRA voice` bit (`flag3`, 0x10) is stored per channel; tuning applies it as the default, while the radio action remains a temporary override. With valid tables, decoded PCM is queued as 240-sample, 8 kHz frames. `MUTE` means voice is disabled; `NO TABLES` means the private image's reserved codebook slot is empty.
+- TETRA uses the existing M17Forge π/4-DQPSK receiver and voice decoder. The CPS's `TETRA voice` bit (`flag3`, 0x10) is stored per channel; tuning applies it as the default, while the radio action remains a temporary override. With valid tables, decoded PCM is queued as 240-sample, 8 kHz frames. `MUTE` means voice is disabled; `NO TABLES` means an image was built without packing the included codebook arrays.
 - During a TETRA call, the status band shows `TETRA MSK 3/9`; the channel/group/caller/quality layout ends with the shared eight-light RSSI meter and dBm row. No ECG scope or animation timer remains in the UI.
 - The core's group marks, group filter, private-call option, saved TETRA memories and band/cell scanner are not yet exposed or persisted through Osborne's UI.
-- DM-32UV discriminator calibration is supplied by the measured 16-tap equalizer and 1200 counts/kHz scale. Other transceiver paths require their own measured values and are unsupported. The 2.4.17 package includes the local codebook block privately; the radio still needs a physical test. The reference measurements are not a claim that this build has already been tested on-radio.
+- DM-32UV discriminator calibration is supplied by the measured 16-tap equalizer and 1200 counts/kHz scale. Other transceiver paths require their own measured values and are unsupported. Firmware 2.4.34 includes the TETRA codebook block; the radio still needs a physical test. The reference measurements are not a claim that this build has already been tested on-radio.

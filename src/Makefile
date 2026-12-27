@@ -146,13 +146,13 @@ $(TARGET).bin: $(TARGET).elf check-cpu
 $(TARGET)_BFUV32.bin: $(TARGET).bin
 	(printf 'BFUV32-V2'; head -c 244 /dev/zero | tr '\000' '\377'; printf 'END'; cat $<) > $@
 
-# Optional private TETRA-voice image: the user supplies ETSI's EN 300 395-2 archive; its tables are not shipped.
+# Optional TETRA-voice image: attributed codebook arrays are included in tools/data and packed into the image.
 .PHONY: tetra-image
 tetra-image: $(TARGET)_tetra.bin
 
-$(TARGET)_tetra.bin: $(TARGET).bin ../tools/tetra_tables.py
-	@test -n "$(TETRA_TABLES_ZIP)" || { echo "Set TETRA_TABLES_ZIP to your permitted ETSI EN 300 395-2 archive"; exit 1; }
-	$(PYTHON) ../tools/tetra_tables.py "$(TETRA_TABLES_ZIP)" --image $(TARGET).bin -o $@
+TETRA_TABLES_SRC ?= ../tools/data/tetra_codebooks.c
+$(TARGET)_tetra.bin: $(TARGET).bin ../tools/tetra_tables.py $(TETRA_TABLES_SRC)
+	$(PYTHON) ../tools/tetra_tables.py --opendmr-codebooks "$(TETRA_TABLES_SRC)" --image $(TARGET).bin -o $@
 
 $(TARGET).elf.asm: $(TARGET).elf
 	$(OBJDUMP) -d $< > $@

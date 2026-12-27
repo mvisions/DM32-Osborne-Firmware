@@ -7,7 +7,7 @@ Firmware source for the Baofeng DM-32/DM-32UV (HR_C7000 / CK803S). This is the f
 - TETRA Voice is available in both VFO and channel mode.
 - Each channel stores TMO/DMO in its channel details.
 - In a TETRA VFO, holding `*` toggles TMO/DMO; this shortcut does not affect channel mode.
-- The source includes the receiver and ACELP decoder. Third-party codebook data is not distributed in the source; official firmware 2.4.33 retains the voice block restored in 2.4.32.
+- The source includes the receiver, ACELP decoder, and attributed TETRA Voice codebook tables.
 
 ## Online DMR Chess
 
@@ -21,10 +21,10 @@ MSYS2 `make` and the C-SKY GCC toolchain for CK803S are required. Add the MSYS2 
 
 ```powershell
 cd src
-make CROSS=csky-elfabiv2- GITVERSION=2.4.33 BUILD=build-osborne-2.4.33
+make CROSS=csky-elfabiv2- GITVERSION=2.4.34 BUILD=build-osborne-2.4.34
 ```
 
-The output is `src/build-osborne-2.4.33/osborne.bin`. A source build leaves the TETRA codebook area empty; see [docs/tetra.md](docs/tetra.md) and use only data you are permitted to use for a private image.
+The base output is `src/build-osborne-2.4.34/osborne.bin`. To build the TETRA-voice image, run `make CROSS=csky-elfabiv2- GITVERSION=2.4.34 BUILD=build-osborne-2.4.34 build-osborne-2.4.34/osborne_tetra.bin`; see [docs/tetra.md](docs/tetra.md).
 
 ## Release
 

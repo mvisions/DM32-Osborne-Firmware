@@ -1,21 +1,18 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 M17Forge contributors
-"""TETRA voice: ETSI's speech codebooks, from an archive or a local OpenDMR source file, into an image.
+"""Pack the TETRA speech codebooks into an image, or extract the table block.
 
-The decoder (core/tetra/tetra_acelp.c) needs two tables that exist only in the archive attached to EN 300 395-2. They
-are ETSI's: they are not in this repository, nor in any image it publishes, and a file this tool writes is for your own
-radio, not to pass on. Read ETSI's terms on its site before downloading:
+The four numeric arrays used by the decoder are included, with their attribution, in
+tools/data/tetra_codebooks.c. An ETSI EN 300 395-2 archive may also be supplied:
 
     https://www.etsi.org/deliver/etsi_en/300300_300399/30039502/01.03.03_60/en_30039502v010303p0.zip
 
-    tools/tetra_tables.py en_30039502v010303p0.zip -o tetra_tables.bin             the tables alone
-    tools/tetra_tables.py en_30039502v010303p0.zip --image in.bin -o out.bin       an image with room for them, filled in
-    tools/tetra_tables.py --opendmr-codebooks ../../OpenDMR-0.13.0/src/services/tetra_codebooks.c \
-        --image in.bin -o out.bin                                                   from the supplied local source
+    tools/tetra_tables.py --opendmr-codebooks tools/data/tetra_codebooks.c -o tetra_tables.bin
+    tools/tetra_tables.py --opendmr-codebooks tools/data/tetra_codebooks.c --image in.bin -o out.bin
 
-Only the tables' numbers are read, no ETSI decoder code. A generated table block/image is for your own radio, not to
-pass on. The layout is tetra_tables_t's (src/third_party/m17forge/tetra/tetra_acelp.h).
+Only the table numbers are read from the source file, not decoder code. The block layout is tetra_tables_t's
+(src/third_party/m17forge/tetra/tetra_acelp.h).
 """
 import argparse
 import hashlib
@@ -126,7 +123,7 @@ def self_test():
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("archive", nargs="?", help="en_30039502v010303p0.zip or en_30039502v010301p0.zip, from ETSI")
-    ap.add_argument("--opendmr-codebooks", help="local OpenDMR 0.13 tetra_codebooks.c source file")
+    ap.add_argument("--opendmr-codebooks", help="source file containing the four TETRA codebook arrays")
     ap.add_argument("--image", help="a built image to fill the tables into")
     ap.add_argument("-o", "--output")
     ap.add_argument("--self-test", action="store_true")
@@ -151,7 +148,7 @@ def main():
     except (OSError, TablesError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
-    print(f"wrote {a.output}: {len(block)} bytes. ETSI's tables: for your own radio, not to pass on")
+    print(f"wrote {a.output}: {len(block)} bytes")
     return 0
 
 
