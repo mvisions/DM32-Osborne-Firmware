@@ -8,6 +8,7 @@
 - Corrige el bloqueo al abrir el submenú Utilidades en acciones que no muestran un valor.
 - Las fuentes y el binario incluyen las tablas TETRA ACELP, con atribución y autorización de redistribución confirmada por el mantenedor. Los nuevos textos del firmware están en inglés, español, ruso y chino.
 - La imagen se optimiza para caber en el área de aplicación del CK803S; el enlazador rechaza compilaciones que la exceden.
+- Las rutas de RF y audio en tiempo real conservan `-O2`; la optimización de tamaño se limita a la interfaz y los servicios no críticos.
 - El código fuente está disponible en este repositorio.
 
 **Nota:** la transmisión SOS, la navegación GPS y la pantalla requieren validación en una radio física. SOS solo opera en FM analógica y mantiene las comprobaciones normales de transmisión.
@@ -20,6 +21,7 @@
 - Fixes a hang when opening the Utilities submenu on action-only items with no displayed value.
 - The source and firmware binary include the TETRA ACELP tables, with attribution and redistribution authorization confirmed by the maintainer. New firmware text is available in English, Spanish, Russian and Chinese.
 - The image is size-optimized for the CK803S application area; the linker rejects builds that exceed it.
+- Real-time RF and audio paths remain at `-O2`; size optimization is limited to the interface and non-critical services.
 - The firmware source is available in this repository.
 
 **Note:** SOS transmission, GPS navigation and display behavior still require validation on a physical radio. SOS operates only on analog FM and retains the normal transmit checks.
@@ -32,6 +34,7 @@
 - Исправлена блокировка при открытии подменю «Утилиты» для действий без отображаемого значения.
 - Исходный код и бинарная прошивка содержат таблицы TETRA ACELP с указанием источника и подтверждённым сопровождающим проекта разрешением на распространение. Новые тексты прошивки доступны на английском, испанском, русском и китайском языках.
 - Образ оптимизирован по размеру для области приложения CK803S; компоновщик отклоняет сборки, превышающие её.
+- Пути радиотракта и звука реального времени сохраняют `-O2`; оптимизация размера применяется только к интерфейсу и некритичным службам.
 - Исходный код прошивки опубликован в этом репозитории.
 
 **Примечание:** передачу SOS, GPS-навигацию и отображение на экране необходимо проверить на физической радиостанции. SOS работает только в аналоговом FM-режиме и проходит обычные проверки передатчика.
@@ -44,6 +47,7 @@
 - 修复了打开“实用工具”子菜单时，纯操作项导致界面卡住的问题。
 - 源代码和固件二进制文件包含 TETRA ACELP 表，并注明来源；维护者已确认重新分发授权。新增固件文本提供英语、西班牙语、俄语和中文版本。
 - 固件映像已进行尺寸优化以适配 CK803S 应用区；超出空间的构建会被链接器拒绝。
+- 实时射频和音频路径保留 `-O2`；尺寸优化仅用于界面和非关键服务。
 - 固件源代码已发布在此仓库中。
 
 **注意：** SOS 发射、GPS 导航和屏幕显示仍需在实体电台上验证。SOS 仅在模拟 FM 下工作，并遵循正常的发射检查。

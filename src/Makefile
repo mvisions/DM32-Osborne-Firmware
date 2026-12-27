@@ -22,7 +22,7 @@ TARGET_NAME := osborne
 TARGET      := $(BUILD)/$(TARGET_NAME)
 
 CPU     := -mcpu=ck803s
-OPTIMIZE ?= -Os
+OPTIMIZE ?= -O2
 # Our AMBE+2 vocoder lives in the research tree (vocoder/c/ambe) and is built from there
 VOCODER := ../vocoder/c/ambe
 # P25 (p25-core, the p25/ submodule): its air interface and IMBE frame layer, built from there
@@ -181,9 +181,10 @@ $(BUILD)/app/%.o $(BUILD)/ui/%.o: CFLAGS += -Oz
 
 # Size-optimize event-driven settings, menu-data and service helpers. Keep radio/DSP decoders, protocol engines,
 # transmit paths, interrupt handlers and graphics primitives on the default -O2 path.
-NONREALTIME_SERVICES := aprs battery chess custom_data datetime display extra_options factory_cal factory_reset \
-                        fm_broadcast gps idle language last_heard lrrp position satellite security settings sms \
-                        timezone_db
+NONREALTIME_SERVICES := aprs aprs_demod aprs_parse aprs_radio battery cable_link chess custom_data datetime \
+                        debug_log display dmr_countries dmr_sms extra_options factory_cal factory_reset freq_cal \
+                        gps hotspot idle language last_heard lrrp position satellite security serial_update \
+                        settings sms timezone_db
 $(addprefix $(BUILD)/services/,$(addsuffix .o,$(NONREALTIME_SERVICES))): CFLAGS += -Oz
 
 $(BUILD)/%.o: %.S

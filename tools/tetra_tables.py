@@ -29,6 +29,7 @@ KNOWN = {
     "06fa7611fc92d46a2c0fb173aa3e007dc80a0c3f03b94eb8ed181c9b7e5f3034": "V1.3.3",
 }
 MAGIC, VERSION = 0x54545443, 1
+FLASH_IMAGE_SIZE = 0xF4000  # CK803S application area: 0x100000 - 0xC000
 TABLES = (("C-CODE/CLSP_334.TAB", "dico1_clsp", 256 * 3), ("C-CODE/CLSP_334.TAB", "dico2_clsp", 512 * 3),
           ("C-CODE/CLSP_334.TAB", "dico3_clsp", 512 * 4), ("C-CODE/ENER_QUA.TAB", "t_qua_ener", 64 * 2))
 BODY = 2 * sum(t[2] for t in TABLES)
@@ -94,7 +95,10 @@ def room(image):
 
 def merge(image, block):
     at = room(image)
-    return image[:at] + block + image[at + len(block):]
+    merged = image[:at] + block + image[at + len(block):]
+    if len(merged) > FLASH_IMAGE_SIZE:
+        raise TablesError(f"TETRA-enabled image is {len(merged)} bytes; CK803S application limit is {FLASH_IMAGE_SIZE}")
+    return merged
 
 
 def self_test():
