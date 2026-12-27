@@ -1,0 +1,3 @@
+﻿Osborne 2.4.33
+Base: Osborne 2.4.32 source + TETRA TMO/DMO VFO switch
+TETRA Voice: channel and VFO

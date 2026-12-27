@@ -1,0 +1,25 @@
+OpenDMR MIURA Chess Online — Permission License
+Copyright (c) 2026 mvisions
+
+This file governs only the original MIURA Chess Online feature and its
+associated source files, documentation, translations, interface strings and
+release assets identified as chess-specific. It does not replace or alter the
+license of the rest of OpenDMR or of third-party components.
+
+Permission to use, copy, modify, compile, publish, or redistribute the
+MIURA Chess Online feature is not granted automatically. Any such use
+requires prior written permission from the copyright holder.
+
+To request permission, open an issue in the official OpenDMR repository and
+describe the intended use, distribution channel, and whether the use is
+personal, educational, commercial, or part of another project. Permission is
+valid only when explicitly granted in writing by the copyright holder.
+
+Without prior written permission, the feature may be inspected for security
+or interoperability research, but it may not be incorporated into another
+project, distributed, sold, sublicensed, or offered as part of a derivative
+firmware or tool.
+
+THE FEATURE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. To the extent
+permitted by law, the copyright holder is not liable for any claim, damages,
+or other liability arising from its use.
