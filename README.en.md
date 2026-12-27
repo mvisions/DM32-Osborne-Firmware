@@ -24,7 +24,7 @@ cd src
 make CROSS=csky-elfabiv2- GITVERSION=2.4.34 BUILD=build-osborne-2.4.34
 ```
 
-The base output is `src/build-osborne-2.4.34/osborne.bin`. To build the TETRA-voice image, run `make CROSS=csky-elfabiv2- GITVERSION=2.4.34 BUILD=build-osborne-2.4.34 build-osborne-2.4.34/osborne_tetra.bin`; see [docs/tetra.md](docs/tetra.md).
+The build uses size optimization for the CK803S flash limit; the linker rejects images that exceed the application area. The base output is `src/build-osborne-2.4.34/osborne.bin`. To build the TETRA-voice image, run `make CROSS=csky-elfabiv2- GITVERSION=2.4.34 BUILD=build-osborne-2.4.34 build-osborne-2.4.34/osborne_tetra.bin`; see [docs/tetra.md](docs/tetra.md).
 
 ## Release
 

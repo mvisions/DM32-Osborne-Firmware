@@ -204,6 +204,8 @@ SECTIONS
 	ASSERT(ADDR(.ysf_rx) + SIZEOF(.ysf_rx) <= 0x00057000, "the YSF receiver's RAM runs into the start stack")
 	ASSERT(ADDR(.dstar_rx) + SIZEOF(.dstar_rx) <= 0x00057000, "the D-STAR receiver's RAM runs into the start stack")
 	ASSERT(ADDR(.ssb_rx) + SIZEOF(.ssb_rx) <= 0x00057000, "the SSB receiver's RAM runs into the start stack")
+    ASSERT(LOADADDR(.m17_overlay) + SIZEOF(.m17_overlay) <= ORIGIN(MEM0) + LENGTH(MEM0),
+           "Flash image exceeds the CK803S application area")
 	__vocoder_flash_start = LOADADDR(.vocoder_overlay);
 	__p25_flash_start = LOADADDR(.p25_overlay);
 	__m17_flash_start = LOADADDR(.m17_overlay);

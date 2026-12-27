@@ -115,7 +115,7 @@ static const char *sos_language_text(text_id_t id)
     if (!code || !utilities) {
         return NULL;
     }
-    for (size_t i = 0; i < (sizeof(sos_texts) / sizeof(sos_texts[0])); i++) {
+    for (size_t i = 0; i < (sizeof(osborne_texts) / sizeof(osborne_texts[0])); i++) {
         if (strcmp(code, osborne_texts[i].code) == 0) {
             switch (id) {
                 case TEXT_UTILITIES: return osborne_texts[i].utilities;
