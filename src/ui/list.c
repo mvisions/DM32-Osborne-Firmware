@@ -231,10 +231,16 @@ static const char *format_value(const ui_item_t *item, char *buffer, size_t size
             snprintf(buffer, size, "%d%s", value, (number->unit ? number->unit : ""));
             return buffer;
         }
-        case UI_ITEM_CUSTOM:
+        case UI_ITEM_CUSTOM: {
+            const ui_custom_t *custom = item->target;
+
+            if (!custom->format) {
+                return NULL; // action-only menu entries have no value to format
+            }
             buffer[0] = '\0';
-            ((const ui_custom_t *)item->target)->format(buffer, size);
+            custom->format(buffer, size);
             return buffer;
+        }
         default:
             return NULL;
     }
