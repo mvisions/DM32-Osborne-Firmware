@@ -63,6 +63,8 @@ typedef struct {
     uint32_t dwell_ms;
     bool waiting;  // a DMR / P25 step kept longer for its signal
     uint8_t floor; // DMR / P25: the signal strength of the steps without a signal (0: not known yet)
+    uint32_t analog_carrier_since_ms; // FM: a short noise dip must not make the scan pause on a false carrier
+    bool analog_carrier_candidate;
     bool star_held; // * pressed on a paused one: its release (short) or its long press decides; it stays there
     bool move_now;  // locked out with *, UP / DOWN or the knob: on at once, whatever the signal does
     bool stopped;   // stop mode stopped it on a signal: its card stays, UP / DOWN / the knob scan again

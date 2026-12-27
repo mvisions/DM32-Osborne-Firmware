@@ -90,12 +90,17 @@ typedef struct {
 } ui_custom_t;
 
 typedef struct {
-    text_id_t label;
-    icons_id_t icon; // ICONS_COUNT: none
-    ui_item_type_t type;
+    // Menu tables are immutable; store their bounded IDs compactly to keep flash for the radio features.
+    uint16_t label;
+    uint8_t icon; // ICONS_COUNT: none
+    uint8_t type;
     const void *target;
     void *arg;
 } ui_item_t;
+
+_Static_assert(TEXT_COUNT <= UINT16_MAX, "text IDs must fit ui_item_t.label");
+_Static_assert(ICONS_COUNT <= UINT8_MAX, "icon IDs must fit ui_item_t.icon");
+_Static_assert(UI_ITEM_CUSTOM <= UINT8_MAX, "item types must fit ui_item_t.type");
 
 typedef struct {
     text_id_t title;

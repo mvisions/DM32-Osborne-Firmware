@@ -21,14 +21,14 @@ Se necesita MSYS2 con `make` y el toolchain C-SKY GCC para CK803S. En PowerShell
 
 ```powershell
 cd src
-make CROSS=csky-elfabiv2- GITVERSION=2.4.34 BUILD=build-osborne-2.4.34
+make CROSS=csky-elfabiv2- GITVERSION=2.4.35 BUILD=build-osborne-2.4.35
 ```
 
-La compilación usa optimización de tamaño para el límite de memoria flash CK803S; el enlazador falla si la imagen supera el área de aplicación. El resultado base es `src/build-osborne-2.4.34/osborne.bin`. Para generar la imagen con voz TETRA, ejecuta `make CROSS=csky-elfabiv2- GITVERSION=2.4.34 BUILD=build-osborne-2.4.34 build-osborne-2.4.34/osborne_tetra.bin`; consulta [docs/tetra.md](docs/tetra.md).
+La compilación usa optimización de tamaño para el límite de memoria flash CK803S; el enlazador falla si la imagen supera el área de aplicación. El resultado base es `src/build-osborne-2.4.35/osborne.bin`. Para generar la imagen con voz TETRA, ejecuta `make CROSS=csky-elfabiv2- GITVERSION=2.4.35 BUILD=build-osborne-2.4.35 build-osborne-2.4.35/osborne_tetra.bin`; consulta [docs/tetra.md](docs/tetra.md).
 
 ## Release
 
-La versión 2.4.34 añade SOS Morse con aviso visual y **Ir a casa**, que guarda destinos GPS con nombre y muestra flecha de rumbo y proximidad. CPS 2.4.34 puede leer, editar y escribir estos destinos. La fuente incluye las tablas TETRA ACELP redistribuidas con autorización y atribución. Consulta [RELEASE-NOTES-v2.4.34.md](RELEASE-NOTES-v2.4.34.md) y [VERSION.txt](VERSION.txt).
+La versión 2.4.35 corrige el escaneo FM analógico: confirma la portadora durante varias lecturas para evitar pausas provocadas por picos breves de ruido. Añade GPS, Mensajes, Satélites y Últimos escuchados al submenú Utilidades y mantiene las funciones de 2.4.34 (SOS Morse, **Ir a casa** y TETRA Voice). Consulta [RELEASE-NOTES-v2.4.35.md](RELEASE-NOTES-v2.4.35.md) y [VERSION.txt](VERSION.txt).
 
 Para que el CPS instale automáticamente nuevas versiones, cada Release de firmware debe publicar `osbornedmr.bin`, `updater.bin`, `dumper.bin` y `VERSION.txt` con esos nombres exactos. El CPS sincroniza la release estable más reciente cada hora.
 

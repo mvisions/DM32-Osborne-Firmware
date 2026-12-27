@@ -51,6 +51,7 @@
 #define SYNC_PAUSE_MS   2000 // 0.9: less dead time when the scan lands on an ongoing DMR call (still above the
                              // measured 0.6 - 1.9 s until its audio; 1500 ms missed calls that start late)
 #define TIMESLOT_MS     30
+#define ANALOG_CONFIRM_MS 60 // one noise dip can open the fast scan squelch; confirm over several RX readings
 // DMR and P25: a step long enough to see a transmission without a repeater in the signal strength (on 27.5 ms of
 // every 60: radio_scan_peak() reads every few ms), then up to SIGNAL_WAIT_MS where it rose SIGNAL_RISE over the noise
 // floor: the HR_C7000 found the DMR sync 100 to 300 ms after the retune (measured, 50 mW a metre away)
@@ -123,6 +124,7 @@ void scan_moved(scan_t *scan, uint32_t dwell_ms)
     scan->dwell_ms = dwell_ms;
     scan->due_ms = scan->step_ms + dwell_ms;
     scan->waiting = false;
+    scan->analog_carrier_candidate = false;
 }
 
 void scan_start(scan_t *scan, uint32_t dwell_ms, int direction)
@@ -214,9 +216,24 @@ bool scan_tick(scan_t *scan, scan_kind_t kind)
     if (digital && (scan->state == STATE_SCANNING)) {
         signal_check(scan);
     }
-    if ((scan->state == STATE_SCANNING) && ((now - scan->step_ms) >= SETTLE_MS) && found(scan, kind, now)) {
-        scan->state = STATE_SHORT_PAUSED;
-        scan->due_ms = now + (digital ? SYNC_PAUSE_MS : SHORT_PAUSE_MS);
+    if ((scan->state == STATE_SCANNING) && ((now - scan->step_ms) >= SETTLE_MS)) {
+        if ((kind == SCAN_ANALOG) && radio_has_carrier()) {
+            if (!scan->analog_carrier_candidate) {
+                scan->analog_carrier_candidate = true;
+                scan->analog_carrier_since_ms = now;
+            } else if ((uint32_t)(now - scan->analog_carrier_since_ms) >= ANALOG_CONFIRM_MS) {
+                scan->state = STATE_SHORT_PAUSED;
+                scan->due_ms = now + SHORT_PAUSE_MS;
+            } else {
+                return false; // let the squelch confirm the carrier before pausing on it
+            }
+        } else {
+            scan->analog_carrier_candidate = false;
+            if (found(scan, kind, now)) {
+                scan->state = STATE_SHORT_PAUSED;
+                scan->due_ms = now + (digital ? SYNC_PAUSE_MS : SHORT_PAUSE_MS);
+            }
+        }
     }
     if ((scan->state == STATE_SHORT_PAUSED) ||
         ((scan->state == STATE_PAUSED) && (settings.scan_mode_pause == MODE_HOLD))) {

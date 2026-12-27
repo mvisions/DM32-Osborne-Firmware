@@ -461,6 +461,10 @@ static const ui_item_t utilities_items[] = {
     {TEXT_FLASHLIGHT, ICONS_DISPLAY, UI_ITEM_SCREEN, &flashlight_screen, NULL},
     {TEXT_CHESS, ICONS_COUNT, UI_ITEM_SCREEN, &chess_screen, NULL},
     {TEXT_GO_HOME, ICONS_LOCATION, UI_ITEM_CUSTOM, &home_memory_action, NULL},
+    {TEXT_GPS, ICONS_LOCATION, UI_ITEM_SCREEN, &gps_screen, NULL},
+    {TEXT_SMS, ICONS_MAIL, UI_ITEM_CUSTOM, &sms_menu_entry, NULL},
+    {TEXT_SATELLITE, ICONS_SATELLITE, UI_ITEM_SCREEN, &satellite_screen, NULL},
+    {TEXT_LAST_HEARD, ICONS_HISTORY, UI_ITEM_SCREEN, &last_heard_screen, NULL},
 };
 
 static const ui_list_t utilities = {
