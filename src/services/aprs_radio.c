@@ -54,6 +54,8 @@
 #include "vocoder.h"
 #include "voice_play.h"
 #include "extra_options.h"
+#include "radio.h"
+#include "tones.h"
 
 #define OVERLAY_BSS __attribute__((section(".aprs_bss"))) // the overlay RAM (ckcpu.ld .aprs_rx), not zeroed
 
@@ -66,6 +68,20 @@ volatile uint16_t aprs_radio_heard_len[APRS_RADIO_HEARD];
 volatile uint32_t aprs_radio_heard_n;
 
 static aprs_demod demod OVERLAY_BSS;
+// NOAA Weather Radio uses the same 8 kHz receiver path for its 1050 Hz alert tone and SAME headers.
+#define SAME_QUEUE 2
+static same_demod_t same OVERLAY_BSS;
+static tone_detect_t alarm_tone OVERLAY_BSS;
+static struct {
+    same_message_t message;
+    int dbm;
+} same_queue[SAME_QUEUE] OVERLAY_BSS;
+static volatile uint8_t same_put, same_got;
+static uint16_t alarm_wanted;
+static bool decode_frames;
+volatile aprs_radio_same_stats_t aprs_radio_same_stats;
+static void same_heard(const same_message_t *message);
+static void same_ended(void);
 
 #define FRAME      32 // samples a playback frame: 4 ms
 #define PCM_FRAMES 40
@@ -385,6 +401,9 @@ static void heard(void *ctx, const uint8_t *frame, int length)
 
 static void rx_init(void)
 {
+    same_demod_init(&same, same_heard, same_ended);
+    tone_detect_init(&alarm_tone, (alarm_wanted == TONES_ALARM_1750) ? 1750 : 1050);
+    same_got = same_put = 0;
     aprs_demod_init(&demod, heard, NULL);
     aprs_radio_heard_n = 0;
     play_init();
@@ -392,8 +411,16 @@ static void rx_init(void)
 
 static void samples(int16_t *x, int n)
 {
-    aprs_demod_samples(&demod, x, n);
-    aprs_radio_stats.crc_errors = demod.crc_errors;
+    if (decode_frames) {
+        aprs_demod_samples(&demod, x, n);
+        aprs_radio_stats.crc_errors = demod.crc_errors;
+    }
+    if (alarm_wanted != 0) {
+        tone_detect_samples(&alarm_tone, x, n);
+    }
+    if (alarm_wanted == TONES_ALARM_1050) {
+        same_demod_samples(&same, x, n);
+    }
     if (aprs_radio_tap_arm == 1) { // armed: from these samples on
         aprs_radio_tap_n = 0;
         aprs_radio_tap_arm = 2;
@@ -429,9 +456,27 @@ static const afrx_ops_t ops = {
 
 static bool play_on; // the speaker's FM played from here while running (aprs_radio_start(), aprs_radio_play())
 
-bool aprs_radio_start(bool speaker)
+static void same_heard(const same_message_t *message)
 {
+    aprs_radio_same_stats.headers++;
+    if ((uint8_t)(same_put - same_got) < SAME_QUEUE) {
+        same_queue[same_put % SAME_QUEUE].message = *message;
+        same_queue[same_put % SAME_QUEUE].dbm = radio_signal_dbm();
+        same_put++;
+    }
+}
+
+static void same_ended(void)
+{
+    aprs_radio_same_stats.ends++;
+}
+
+bool aprs_radio_start(bool speaker, bool frames, uint16_t alarm)
+{
+    decode_frames = frames;
+    alarm_wanted = alarm;
     aprs_radio_tap_arm = 0;
+    memset((void *)&aprs_radio_same_stats, 0, sizeof(aprs_radio_same_stats));
     play_on = aprs_radio_denoise_wanted();
     if (!afrx_start(&ops)) {
         return false;
@@ -467,6 +512,26 @@ bool aprs_radio_denoise_wanted(void)
 bool aprs_radio_denoise_changed(void)
 {
     return afrx_running(&ops) && (play_on != aprs_radio_denoise_wanted());
+}
+
+uint32_t aprs_radio_alarm_ms(void)
+{
+    return (afrx_running(&ops) && (alarm_wanted != 0)) ? tone_detect_ms(&alarm_tone) : 0;
+}
+
+bool aprs_radio_same(same_message_t *message, int *dbm)
+{
+    bool ok = false;
+
+    vTaskSuspendAll();
+    if (afrx_running(&ops) && (same_got != same_put)) {
+        *message = same_queue[same_got % SAME_QUEUE].message;
+        *dbm = same_queue[same_got % SAME_QUEUE].dbm;
+        same_got++;
+        ok = true;
+    }
+    (void)xTaskResumeAll();
+    return ok;
 }
 
 bool aprs_radio_playing(void)

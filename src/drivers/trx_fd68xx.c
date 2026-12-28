@@ -58,7 +58,8 @@
 #define BANDWIDTH_12 0x4008
 #define BANDWIDTH_DMR 0x4048 // DMR (always 12.5 kHz): with the FM value the repeater downlink wasn't decoded
 #define BANDWIDTH_SSB 0x3658 // 6.25 kHz mode, RF filter 3 kHz (BK4819_FILTER_BW_NARROWER of the UV-K5 firmware)
-#define BANDWIDTH_AM  0x0048 // AM: the narrowest RF filter (about 1.7 kHz), as the radio's own firmware has it
+#define BANDWIDTH_AM_12 0x4808 // AM, 12.5 kHz: about 3.75 kHz RF filter
+#define BANDWIDTH_AM_25 0x3628 // AM, 25 kHz: about 6 kHz RF filter
 
 // AM as the radio's own firmware receives the air band (RadioFoundry's hardware-dm32.md 8.7 read it): the AF output
 // AM, the narrowest filter, 0x4A 0x5450, and the gain of AGC index 3 (0x13) set from the signal (fd68xx_am_gain_step())
@@ -66,6 +67,7 @@
 // without the 300 Hz / 3 kHz filters and DC cancellation, 0x2F, 0x31, the AGC table and thresholds) are not written:
 // with them a strong FM broadcast station was heard on air band channels (#371), not with the radio's firmware
 #define REG_AGC_3     0x13
+#define REG_AGC       0x7E
 #define REG_AM_4A     0x4A
 #define AM_4A         0x5450
 #define AM_TARGET     142    // the RSSI register (0x67, 0.5 dB a count) the gain holds a signal at
@@ -84,8 +86,10 @@ static const struct {
 #define AM_GAINS ((int)(sizeof(am_gains) / sizeof(am_gains[0])))
 
 static bool am_on;
-static uint16_t bandwidth_set = BANDWIDTH_12; // the channel's, back when AM ends
+static bool am_data; // fd68xx_am_wide(): ACARS, use the 3 kHz audio filter
+static trx_bandwidth_t bandwidth_set = TRX_BANDWIDTH_12_5; // the channel's, back when AM ends
 static uint16_t am_4a_before;
+static uint16_t am_agc_before;
 static struct {
     int8_t at;        // am_gains[at] in index 3
     uint16_t before;  // the last RSSI reading (0: none since the tune)
@@ -231,14 +235,27 @@ void fd68xx_set_demod(trx_demod_t new_demod)
     trx_spi_write(0x2F, reg_2f_default);
     if (am && !am_on) {
         am_4a_before = trx_spi_read(REG_AM_4A);
+        am_agc_before = trx_spi_read(REG_AGC);
         trx_spi_write(REG_AM_4A, AM_4A);
-        trx_spi_write(REG_BANDWIDTH, BANDWIDTH_AM);
     } else if (!am && am_on) { // the AGC's gains (REG_AGC_3) from the FM / DMR table
         trx_spi_write(REG_AM_4A, am_4a_before);
-        trx_spi_write(REG_BANDWIDTH, bandwidth_set);
+        trx_spi_write(REG_AGC, am_agc_before);
     }
-    am_on = am;
+    if (am || am_on) {
+        am_on = am;
+        am_data = false;
+        fd68xx_set_bandwidth(bandwidth_set);
+    }
     fd68xx_am_gain_reset();
+}
+
+// ACARS uses 1200 / 2400 Hz audio tones; the ordinary AM filter attenuates 2400 Hz too heavily.
+void fd68xx_am_wide(void)
+{
+    if (am_on) {
+        am_data = true;
+        trx_spi_write(REG_BANDWIDTH, BANDWIDTH_SSB);
+    }
 }
 
 // After fd68xx_set_demod(AM), the BK4829's AM (trx_fd6818b.c): the AM demodulator on (0x31 bit 0), the audio out FM's
@@ -306,8 +323,11 @@ void fd68xx_set_bandwidth(trx_bandwidth_t bandwidth)
         [TRX_BANDWIDTH_DMR] = BANDWIDTH_DMR,
     };
 
-    bandwidth_set = values[bandwidth];
-    trx_spi_write(REG_BANDWIDTH, am_on ? BANDWIDTH_AM : bandwidth_set);
+    bandwidth_set = bandwidth;
+    trx_spi_write(REG_BANDWIDTH,
+                  am_on ? (am_data ? BANDWIDTH_SSB
+                                   : ((bandwidth == TRX_BANDWIDTH_25) ? BANDWIDTH_AM_25 : BANDWIDTH_AM_12))
+                        : values[bandwidth]);
 }
 
 void fd68xx_idle(void)
@@ -400,8 +420,6 @@ void fd68xx_ssb_baseband(void)
 // The RF gain set by the caller: the AGC fixed at index 3 (0x7E bit 15 fixed, 14:12 the index) and that index's
 // gains (0x13: bits 9:8 LNA short, 7:5 LNA, 4:3 mixer, 2:0 PGA, as the BK4819's 0x10 .. 0x14). The FM / DMR tables
 // write 0x7E and 0x13 back
-#define REG_AGC       0x7E
-#define REG_AGC_3     0x13
 #define AGC_FIX       0x8000
 #define AGC_FIX_INDEX 0x7000
 

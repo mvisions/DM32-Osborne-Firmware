@@ -60,6 +60,9 @@
 #include "ysf_radio.h"
 #include "dstar_radio.h"
 #include "m17forge_tetra_radio.h"
+#include "acars_radio.h"
+#include "alarm_tone.h"
+#include "tones.h"
 #include "dmr_soft.h"
 #include "ssb_radio.h"
 #include "radio_internal.h"
@@ -235,6 +238,8 @@ static volatile uint8_t aprs_rx_asked; // RADIO_APRS_RX_* bits
 static bool aprs_rx_channel;           // the channel's APRS configuration beacons on it
 static uint8_t aprs_rx_config;         // the configuration last read, its beacon frequency (a satellite's Doppler
 static uint32_t aprs_rx_config_freq;   // retunes every few seconds: the codeplug not read each time)
+static bool aprs_rx_frames;            // the active APRS receiver's frame setting
+static uint16_t aprs_rx_alarm;         // its active 1050 / 1750 Hz detector
 
 void radio_aprs_receive(uint8_t who, bool on)
 {
@@ -267,6 +272,19 @@ static bool aprs_rx_rule(const codeplug_channel_t *c)
 static bool af_out_closed(void)
 {
     return aprs_low && is_fm() && !audio_sw_broadcast;
+}
+
+// The alarm tone looked for on this FM channel. A Weather Radio page always decodes SAME, even when its speaker is set
+// to play continuously; its rx_tone controls only whether the speaker is muted until the alert.
+static uint16_t alarm_of_channel(void)
+{
+    if (!is_fm()) {
+        return 0;
+    }
+    if (tones_is_alarm(rs.channel.rx_tone)) {
+        return rs.channel.rx_tone;
+    }
+    return ((rs.channel.not_in_codeplug_flag & CODEPLUG_WEATHER) != 0) ? TONES_ALARM_1050 : 0;
 }
 
 #define APRS_AMP_STOP_MS    20 // the amplifier off: silent after this (BROADCAST_AMP_STOP_MS)
@@ -315,10 +333,13 @@ void aprs_rx_update(void)
 {
     // Not in a scan, but in the dual watch when it stays on the path (the 135 ms between paths too short for it)
     bool watched = !rs.is_scanning || (rs.dual_watch && rs.dual_watch_held);
-    bool want = is_fm() && !rs.is_transmitting && watched && !aprs_tuned_away() &&
-                (aprs_rx_asked || aprs_rx_channel);
+    bool frames = (aprs_rx_asked || aprs_rx_channel) && !aprs_tuned_away();
+    uint16_t alarm = alarm_of_channel();
+    bool alarm_watched = (alarm != 0) && (watched || (rs.dual_watch && rs.has_carrier));
+    bool want = is_fm() && !rs.is_transmitting && (alarm_watched || (watched && frames));
 
-    if (rs.aprs_running && aprs_radio_denoise_changed()) { // the option changed: again with it
+    if (rs.aprs_running && (aprs_radio_denoise_changed() || (frames != aprs_rx_frames) || (alarm != aprs_rx_alarm))) {
+        // The APRS options, receiver mode or alarm tone changed: start it with the new configuration.
         aprs_rx_stop();
     }
 
@@ -329,8 +350,10 @@ void aprs_rx_update(void)
         aprs_rx_stop();
         return;
     }
-    rs.aprs_running = aprs_radio_start(!rs.broadcast_needs_amp && !audio_sw_broadcast);
+    rs.aprs_running = aprs_radio_start(!rs.broadcast_needs_amp && !audio_sw_broadcast, frames, alarm);
     if (rs.aprs_running) {
+        aprs_rx_frames = frames;
+        aprs_rx_alarm = alarm;
         bool amp = rs.audio_needs_amp; // the squelch open: its sound stops while the switch moves
 
         if (amp) {
@@ -357,6 +380,8 @@ void aprs_rx_stop(void)
         }
         aprs_radio_stop();
         rs.aprs_running = false;
+        aprs_rx_frames = false;
+        aprs_rx_alarm = 0;
         aprs_path(false);
         if (amp) {
             vTaskDelay(pdMS_TO_TICKS(APRS_PATH_SETTLE_MS)); // on again by the squelch, unless the caller closes it
@@ -385,6 +410,7 @@ void squelch_close(void)
     }
     css_missing = 0;
     signal_low = 0;
+    alarm_tone_carrier_lost();
 }
 
 // The standby LED (#415): with the option on, the green LED flashes STANDBY_LED_ON_MS every STANDBY_LED_EVERY_MS
@@ -593,6 +619,12 @@ void tune_channel(const codeplug_channel_t *next, bool valid)
         rs.nxdn_running = false;
     }
     aprs_rx_stop();
+    alarm_tone_reset();
+    if (rs.acars_running) {
+        acars_radio_stop();
+        rs.acars_running = false;
+        aprs_path(false);
+    }
     if (rs.m17_running) {
         m17_radio_stop();
         rs.m17_running = false;
@@ -665,10 +697,19 @@ void tune_channel(const codeplug_channel_t *next, bool valid)
         if (!is_fm()) {
             trx_set_demod(demod_of(rs.channel.mode));
         }
+        if ((rs.channel.not_in_codeplug_flag & CODEPLUG_ACARS) != 0) {
+            trx_am_wide();
+        }
         modem_set_frequency_calibration(cal->valid, cal->osc_tune, cal->rx_adjust, factory_cal_mod_bias(rs.channel.tx_freq));
         receive_on();
         aprs_rx_channel = aprs_rx_rule(&rs.channel);
         aprs_rx_update();
+        if ((rs.channel.not_in_codeplug_flag & CODEPLUG_ACARS) != 0) {
+            rs.acars_running = acars_radio_start();
+            if (rs.acars_running) {
+                aprs_path(true);
+            }
+        }
     } else {
         // DMR (trxSetModeAndBandwidth(), trxSetFrequency()): the engine stopped while the frequency changes, the
         // FD6818 DMR table each time (as FM's above: not what the mode before left in it), then the engine started on
@@ -1047,7 +1088,10 @@ void squelch_check(void)
         return;
     }
 
-    bool tone_ok = !tone || trx_rx_tone_detected(rs.channel.rx_tone);
+    uint16_t alarm_tone = alarm_of_channel();
+    bool alarm_open = (alarm_tone != 0) && alarm_tone_pass(alarm_tone);
+    bool tone_ok = (!tone || (tones_is_alarm(rs.channel.rx_tone) ? alarm_open : trx_rx_tone_detected(rs.channel.rx_tone))) &&
+                   !(rs.channel.not_in_codeplug_flag & CODEPLUG_SILENT);
 
     if (rs.speaker_open && !rs.audio_needs_amp) { // the APRS receiver's switch moved under it (aprs_rx_update())
         audio_amp(true);

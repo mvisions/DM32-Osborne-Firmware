@@ -37,6 +37,7 @@
 #include <stdint.h>
 
 #include "aprs_demod.h"
+#include "same_demod.h"
 
 #define APRS_RADIO_TAP 20000 // 2.5 s at 8 kHz
 #define APRS_RADIO_HEARD 4   // the last frames decoded
@@ -61,9 +62,14 @@ typedef struct {
 } aprs_radio_stats_t;
 extern volatile aprs_radio_stats_t aprs_radio_stats;
 
+typedef struct {
+    uint32_t headers, ends; // SAME headers and their NNNN endings since the receiver started
+} aprs_radio_same_stats_t;
+extern volatile aprs_radio_same_stats_t aprs_radio_same_stats;
+
 // The radio task (radio_rx.c aprs_rx_update()); false: the recording is busy. speaker: the FM played from here
 // (aprs_radio_denoise), the whine out
-bool aprs_radio_start(bool speaker);
+bool aprs_radio_start(bool speaker, bool decode_frames, uint16_t alarm_tone);
 void aprs_radio_stop(void);
 // The speaker's FM played from here or not (the broadcast receiver has the speaker); off: returns with the audio path
 // back. Only while running with aprs_radio_denoise
@@ -71,5 +77,7 @@ void aprs_radio_play(bool on);
 bool aprs_radio_playing(void); // the speaker's FM from here: the modem's own FM audio left off
 bool aprs_radio_denoise_wanted(void);  // the option (Sound options' APRS denoise)
 bool aprs_radio_denoise_changed(void); // running with the option as it was: to be restarted
+uint32_t aprs_radio_alarm_ms(void); // 1050 / 1750 Hz tone duration
+bool aprs_radio_same(same_message_t *message, int *dbm); // one decoded NOAA SAME header, if any
 
 #endif

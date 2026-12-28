@@ -53,6 +53,8 @@
 #include "aprs.h"
 #include "aprs_heard.h"
 #include "sms.h"
+#include "acars_store.h"
+#include "weather_store.h"
 #include "input.h"
 
 #define INPUT_PERIOD_MS     10
@@ -241,6 +243,8 @@ static void input_task(void *arg)
         aprs_tick();
         aprs_heard_tick();
         sms_tick();
+        acars_store_tick();
+        weather_store_tick();
         systime_app_passes++; // alive, for the monitor (systime.c)
         vTaskDelayUntil(&wake, pdMS_TO_TICKS(INPUT_PERIOD_MS));
     }

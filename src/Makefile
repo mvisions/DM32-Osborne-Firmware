@@ -22,7 +22,7 @@ TARGET_NAME := osborne
 TARGET      := $(BUILD)/$(TARGET_NAME)
 
 CPU     := -mcpu=ck803s
-OPTIMIZE ?= -O2
+OPTIMIZE ?= -Os
 # Our AMBE+2 vocoder lives in the research tree (vocoder/c/ambe) and is built from there
 VOCODER := ../vocoder/c/ambe
 # P25 (p25-core, the p25/ submodule): its air interface and IMBE frame layer, built from there
@@ -175,8 +175,8 @@ $(BUILD)/p25/%.o: $(P25CORE)/%.c
 	$(CC) $(CFLAGS) '-DIMBE_RAM_DATA=__attribute__((section(".p25_rodata")))' -c -o $@ $<
 
 # The screens, menus and UI framework for flash size: they run per frame, key press, cable command or event posted by
-# another task (ui_post()), never per sample. They use -Oz; receivers, vocoders, drivers and drawing primitives keep
-# -O2. Radio, audio, DMR and interrupt code must not go in app/ or ui/ because it would be built with -Oz.
+# another task (ui_post()), never per sample. They use -Oz; the rest uses OPTIMIZE (default -Os to fit the full feature
+# set in CK803S flash). Radio, audio, DMR and interrupt code must not go in app/ or ui/ because it would be built with -Oz.
 $(BUILD)/app/%.o $(BUILD)/ui/%.o: CFLAGS += -Oz
 
 # Size-optimize event-driven settings, menu-data and service helpers. Keep radio/DSP decoders, protocol engines,

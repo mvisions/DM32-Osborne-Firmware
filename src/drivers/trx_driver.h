@@ -73,6 +73,7 @@ typedef struct {
     void (*set_bandwidth)(trx_bandwidth_t bandwidth);
     bool (*tetra_wide_capture)(bool on); // optional 32 kHz wide-tap RF filter (FD6818 only, initially)
     void (*am_gain_reset)(void);
+    void (*am_wide)(void); // data in AM: a wider AF filter for ACARS
     uint8_t (*am_gain_step)(void);
 
     /* Frequency, receive, transmit */

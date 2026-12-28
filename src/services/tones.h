@@ -29,6 +29,7 @@
 #ifndef DM32_TONES_H
 #define DM32_TONES_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -37,6 +38,14 @@
 #define TONES_DCS          0x8000
 #define TONES_DCS_INVERTED 0x4000
 #define TONES_DCS_CODE     0x0FFF
+// Receive-only alarm tones used by Weather Radio (1050 Hz) and repeater call (1750 Hz).
+#define TONES_ALARM        0x4000
+#define TONES_ALARM_1050   (TONES_ALARM | 0x1050)
+#define TONES_ALARM_1750   (TONES_ALARM | 0x1750)
+static inline bool tones_is_alarm(uint16_t tone)
+{
+    return (tone & (TONES_DCS | TONES_ALARM)) == TONES_ALARM;
+}
 
 // One list of all of them, for stepping: none, the CTCSS tones, the DCS codes, the inverted DCS codes
 int tones_count(void);

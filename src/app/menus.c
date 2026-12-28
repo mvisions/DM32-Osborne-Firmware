@@ -48,6 +48,8 @@
 #include "flashlight_screen.h"
 #include "gps_screen.h"
 #include "satellite_screen.h"
+#include "acars_screen.h"
+#include "weather_screen.h"
 #include "calibration.h"
 #include "freq_cal_screen.h"
 #include "lock_screen.h"
@@ -462,6 +464,8 @@ static const ui_item_t utilities_items[] = {
     {TEXT_CHESS, ICONS_COUNT, UI_ITEM_SCREEN, &chess_screen, NULL},
     {TEXT_GO_HOME, ICONS_LOCATION, UI_ITEM_CUSTOM, &home_memory_action, NULL},
     {TEXT_GPS, ICONS_LOCATION, UI_ITEM_SCREEN, &gps_screen, NULL},
+    {TEXT_WEATHER, ICONS_FM_RADIO, UI_ITEM_SCREEN, &weather_screen, NULL},
+    {TEXT_ACARS, ICONS_TX, UI_ITEM_SCREEN, &acars_screen, NULL},
     {TEXT_SMS, ICONS_MAIL, UI_ITEM_CUSTOM, &sms_menu_entry, NULL},
     {TEXT_SATELLITE, ICONS_SATELLITE, UI_ITEM_SCREEN, &satellite_screen, NULL},
     {TEXT_LAST_HEARD, ICONS_HISTORY, UI_ITEM_SCREEN, &last_heard_screen, NULL},

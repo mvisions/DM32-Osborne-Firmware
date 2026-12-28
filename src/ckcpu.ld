@@ -187,6 +187,12 @@ SECTIONS
 		. = ALIGN(0x4) ;
 		__aprs_ram_end = . ;
 	}
+	/* ACARS and APRS are mutually exclusive software receivers and share the overlay's start address. */
+	.acars_rx ADDR(.vocoder_overlay) (NOLOAD) : {
+		*(.acars_bss*)
+		. = ALIGN(0x4) ;
+		__acars_ram_end = . ;
+	}
 	/* The software receivers' state that goes with the vocoder (NXDN, DMR, YSF, D-STAR: services/afrx.c runs one at a time): after
 	   the vocoder's own RAM, both at the same address, valid while the AMBE overlay is claimed; not loaded (each
 	   receiver sets its own up). */
@@ -219,6 +225,7 @@ SECTIONS
     ASSERT(__p25_ram_end <= __update_area_end, "The P25 decoder does not fit in its RAM")
     ASSERT(__m17_ram_end <= __update_area_end, "The M17 receiver does not fit in its RAM")
     ASSERT(__aprs_ram_end <= __update_area_end, "The APRS receiver does not fit in its RAM")
+    ASSERT(__acars_ram_end <= __update_area_end, "The ACARS receiver does not fit in its RAM")
     ASSERT(__update_area_end <= _estartstack - 0x1000, "The update area leaves less than 4 KB for the start stack")
     ASSERT(__vocoder_ram_end <= _estartstack - 0x1000, "Our vocoder leaves less than 4 KB for the start stack")
 }

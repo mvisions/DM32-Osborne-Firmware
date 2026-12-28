@@ -1,4 +1,4 @@
-# DM32 Osborne Firmware 2.4.38
+# DM32 Osborne Firmware 2.4.39
 
 Firmware source for the Baofeng DM-32/DM-32UV (HR_C7000 / CK803S). This is the firmware repository; the web CPS and language packs are in [Osborne-CPS](https://github.com/mvisions/Osborne-CPS).
 
@@ -9,6 +9,12 @@ Firmware source for the Baofeng DM-32/DM-32UV (HR_C7000 / CK803S). This is the f
 - In a TETRA VFO, holding `*` opens the visible **None / DMO / TMO** selector. DMO/TMO updates the VFO's saved mode; on channels it applies a temporary override. Tuning FM clears the override.
 - A manual TETRA Voice choice is retained across zone/channel changes for the current session. The TETRA network code (**NAC/ECC**) and MCC/MNC/CC are shown when decoded.
 - The source includes the receiver, ACELP decoder, and attributed TETRA Voice codebook tables.
+
+## NOAA and Aircraft
+
+- **Weather Radio** and **ACARS** are available under `Menu → Utilities`.
+- Weather Radio receives the seven NOAA channels, decodes and stores SAME alerts, and can play continuously or remain muted until an alert is detected.
+- ACARS receives aircraft data messages in AM, supports stepping or entering a frequency, and stores received messages.
 
 ## Online DMR Chess
 
@@ -22,14 +28,14 @@ MSYS2 `make` and the C-SKY GCC toolchain for CK803S are required. Add the MSYS2 
 
 ```powershell
 cd src
-make CROSS=csky-elfabiv2- GITVERSION=2.4.38 BUILD=build-osborne-2.4.38
+make CROSS=csky-elfabiv2- OPTIMIZE=-Os GITVERSION=2.4.39 BUILD=build-osborne-2.4.39
 ```
 
-The build uses size optimization for the CK803S flash limit; the linker rejects images that exceed the application area. The base output is `src/build-osborne-2.4.38/osborne.bin`. To build the TETRA-voice image, run `make CROSS=csky-elfabiv2- GITVERSION=2.4.38 BUILD=build-osborne-2.4.38 build-osborne-2.4.38/osborne_tetra.bin`; see [docs/tetra.md](docs/tetra.md).
+The build uses `-Os` to fit the CK803S flash limit; the linker rejects images that exceed the application area. The base output is `src/build-osborne-2.4.39/osborne.bin`. To build the TETRA-voice image, run `make CROSS=csky-elfabiv2- OPTIMIZE=-Os GITVERSION=2.4.39 BUILD=build-osborne-2.4.39 build-osborne-2.4.39/osborne_tetra.bin`; see [docs/tetra.md](docs/tetra.md).
 
 ## Release
 
-Version 2.4.38 fixes the visible TETRA selector and shows the network code NAC/ECC with MCC/MNC/CC. It retains the 2.4.37 features. See [RELEASE-NOTES-v2.4.38.md](RELEASE-NOTES-v2.4.38.md) and [VERSION.txt](VERSION.txt).
+Version 2.4.39 adds NOAA Weather Radio and ACARS message reception under Utilities. It retains the TETRA fixes from 2.4.38. See [RELEASE-NOTES-v2.4.39.md](RELEASE-NOTES-v2.4.39.md) and [VERSION.txt](VERSION.txt).
 
 For automatic CPS installation, each firmware Release must publish `osbornedmr.bin`, `updater.bin`, `dumper.bin`, and `VERSION.txt` with those exact names. The CPS syncs the latest stable release every hour.
 

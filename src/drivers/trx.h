@@ -48,7 +48,7 @@ void trx_set_fm(uint8_t rx_volume); // the FM settings; rx_volume: the factory a
 void trx_set_dmr(void);             // the DMR settings (bandwidth: DMR's, 25 kHz's if "wide", until trx_set_fm())
 bool trx_tetra_wide_capture(bool on); // TETRA receive filter; false restores the RF registers saved on entry
 // The analog demodulator (trx_set_fm() sets FM): AM, or SSB (USB and LSB alike, the tuning picks the sideband).
-// Receive only: AM and SSB use the 12.5 / 6.25 kHz filters whatever "wide" says.
+// Receive only: AM uses the 12.5 / 25 kHz RF filters; SSB uses the 6.25 kHz filter whatever "wide" says.
 typedef enum {
     TRX_DEMOD_FM,
     TRX_DEMOD_AM,
@@ -56,6 +56,7 @@ typedef enum {
 } trx_demod_t;
 void trx_set_demod(trx_demod_t demod);
 void trx_am_gain_reset(void);   // AM: the gain from the top again (a retune)
+void trx_am_wide(void);         // AM data (ACARS): pass the 1200 / 2400 Hz tones
 uint8_t trx_am_gain_step(void); // AM, every 25 ms: the gain set from the RSSI; the dB taken off (0 outside AM)
 
 

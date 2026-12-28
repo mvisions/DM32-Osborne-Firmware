@@ -270,6 +270,7 @@ trx_driver_t trx_fd6818b = {
     .set_demod = set_demod,
     .set_bandwidth = fd68xx_set_bandwidth,
     .am_gain_reset = fd68xx_am_gain_reset,
+    .am_wide = fd68xx_am_wide,
     .am_gain_step = fd68xx_am_gain_step,
 
     .idle = fd68xx_idle,
