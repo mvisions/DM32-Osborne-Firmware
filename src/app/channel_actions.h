@@ -58,7 +58,7 @@ void channel_actions_close(void); // the grid left: the settings saved when they
 
 // Talkaround of the channel screen (not kept over power off, as the main firmware's uiDataGlobal.talkaround)
 bool channel_actions_talkaround(void);
-// Cycle the long-star TETRA override; on a VFO, DMO/TMO also update that VFO's saved mode.
-void channel_actions_tetra_mode_step(bool vfo);
+// Open the TETRA mode selector (None / DMO / TMO), used by the long-star shortcut.
+void channel_actions_open_tetra_mode_menu(void);
 
 #endif

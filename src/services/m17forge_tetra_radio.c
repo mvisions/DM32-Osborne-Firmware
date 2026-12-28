@@ -244,9 +244,11 @@ static void cache_view(void)
         next.voice = core.voice;
         next.quality = core.quality;
         next.calls = core.calls;
+        next.cc = core.cc;
         next.mcc = core.mcc;
         next.mnc = core.mnc;
         next.la = core.la;
+        next.network_code = ((uint32_t)core.mcc << 20) | ((uint32_t)core.mnc << 6) | core.cc;
         next.frequency_hz = core.hz;
         next.main_frequency_hz = core.main_hz;
         next.ssi = core.ssi;

@@ -1,3 +1,3 @@
-Osborne 2.4.37
-Base: Osborne 2.4.36 + TETRA mode selector, MCC/MNC display and voice persistence fixes
+Osborne 2.4.38
+Base: Osborne 2.4.37 + visible TETRA mode selector and network code display
 TETRA Voice: channel and VFO

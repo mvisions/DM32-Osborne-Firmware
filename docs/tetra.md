@@ -31,7 +31,7 @@ The four TETRA ACELP codebook arrays from ETSI EN 300 395-2 are included as data
 
 ```sh
 # Run in MSYS2 Bash from the firmware repository:
-make -C src CROSS=csky-elfabiv2- GITVERSION=2.4.37 BUILD=build-osborne-2.4.37 build-osborne-2.4.37/osborne_tetra.bin
+make -C src CROSS=csky-elfabiv2- GITVERSION=2.4.38 BUILD=build-osborne-2.4.38 build-osborne-2.4.38/osborne_tetra.bin
 ```
 
 ## ETSI synchronization patterns
@@ -69,7 +69,8 @@ The split q-fields must be interpreted at their burst positions, not concatenate
 - The M17Forge TETRA core already included in Osborne 1.0 is copied under `src/third_party/m17forge/tetra` and connected through `src/services/m17forge_tetra_radio.c`: the HR_C7000 wide tap feeds TMO/DMO burst decoding, the control-channel parser and trunk follower; the follower requests RF retunes through the radio task.
 - The `TETRA` channel/VFO mode is stored with the Osborne tag `0xA9`, marked receive-only, and starts/stops the wide-tap receiver with the channel. Channel details select TMO or DMO. Older CPS versions do not recognize `0xA9`; do not rewrite TETRA channels with one.
 - TETRA uses the existing M17Forge π/4-DQPSK receiver and voice decoder. The CPS's `TETRA voice` bit (`flag3`, 0x10) is stored per channel; tuning applies it as the default until a manual voice choice is made, which remains in effect across zone/channel changes for the current power session. With valid tables, decoded PCM is queued as 240-sample, 8 kHz frames. `MUTE` means voice is disabled; `NO TABLES` means an image was built without packing the included codebook arrays.
-- The long-star TETRA mode control cycles `None` → `DMO` → `TMO`. On a VFO, DMO/TMO also update its stored mode; on a channel they override the channel's saved mode until `None` is selected. Entering an FM channel clears the override. TETRA network identity is MCC/MNC (not a P25-style NAC) and is shown when the cell identity is decoded, including on the call screen.
+- Holding `*` on a TETRA VFO or channel opens the visible `None` / `DMO` / `TMO` value selector. On a VFO, DMO/TMO also update its stored mode; on a channel they override the channel's saved mode until `None` is selected. Entering an FM channel clears the override.
+- TETRA has no P25-style 12-bit NAC. Its decoded network code is the 30-bit extended colour code (ECC), formed from MCC, MNC, and the 6-bit cell colour code (CC). The UI labels this `NAC/ECC` and shows the hexadecimal code plus MCC/MNC/CC when decoded, including on the call screen.
 - During a TETRA call, the status band shows `TETRA MSK 3/9`; the channel/group/caller/quality layout ends with the shared eight-light RSSI meter and dBm row. No ECG scope or animation timer remains in the UI.
 - The core's group marks, group filter, private-call option, saved TETRA memories and band/cell scanner are not yet exposed or persisted through Osborne's UI.
 - DM-32UV discriminator calibration is supplied by the measured 16-tap equalizer and 1200 counts/kHz scale. Other transceiver paths require their own measured values and are unsupported. Firmware 2.4.34 includes the TETRA codebook block; the radio still needs a physical test. The reference measurements are not a claim that this build has already been tested on-radio.

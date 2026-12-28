@@ -747,7 +747,7 @@ static bool do_action(keymap_action_t action)
             break;
         case KEYMAP_TS_CLEAR:
             if (channel.mode == CODEPLUG_MODE_TETRA) {
-                channel_actions_tetra_mode_step(false);
+                channel_actions_open_tetra_mode_menu();
             } else if (!lockouts_followed_group(true) && dmr) {
                 tx_target_clear_timeslot();
             }
@@ -1098,7 +1098,7 @@ static void draw(void)
     char tx_freq[24];
     char line[24];
     char cc_text[20];
-    char detail[24];
+    char detail[32];
     char squelch[24];
     char panel_bandwidth[32];
     char panel_power[24];
@@ -1293,16 +1293,23 @@ static void draw(void)
                 snprintf(line, sizeof(line), "%s %lu", tetra.direct ? "DMO" : "TMO", (unsigned long)tetra.ssi);
                 panel.line_icon = ICONS_TALKGROUP;
                 panel.line_text = line;
-                if (tetra.cell) {
-                    snprintf(detail, sizeof(detail), "MCC %u MNC %u", (unsigned)tetra.mcc, (unsigned)tetra.mnc);
+                if (tetra.cell && tetra.party) {
+                    snprintf(detail, sizeof(detail), "ID %lu NAC/ECC %08lX", (unsigned long)tetra.party,
+                             (unsigned long)tetra.network_code);
+                    panel.line_detail = detail;
+                } else if (tetra.cell) {
+                    snprintf(detail, sizeof(detail), "NAC/ECC %08lX", (unsigned long)tetra.network_code);
                     panel.line_detail = detail;
                 } else if (tetra.party) {
                     snprintf(detail, sizeof(detail), "ID %lu", (unsigned long)tetra.party);
                     panel.line_detail = detail;
                 }
             } else if (tetra.cell || tetra.sysinfo) {
-                snprintf(line, sizeof(line), "MCC %u MNC %u", (unsigned)tetra.mcc, (unsigned)tetra.mnc);
+                snprintf(line, sizeof(line), "NAC/ECC %08lX", (unsigned long)tetra.network_code);
                 panel.line_text = line;
+                snprintf(detail, sizeof(detail), "MCC %u MNC %u CC %u", (unsigned)tetra.mcc,
+                         (unsigned)tetra.mnc, (unsigned)tetra.cc);
+                panel.line_detail = detail;
             } else {
                 panel.line_text = tetra.direct ? "DMO RX" : "TMO RX";
             }

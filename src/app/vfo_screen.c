@@ -775,7 +775,7 @@ static bool do_action(keymap_action_t action)
             return true;
         case KEYMAP_TETRA_MODE:
             if (vfo()->mode == CODEPLUG_MODE_TETRA) {
-                channel_actions_tetra_mode_step(true);
+                channel_actions_open_tetra_mode_menu();
             }
             return true;
         case KEYMAP_MODE:
@@ -1058,7 +1058,7 @@ static void tetra_status_text(char *out, size_t size)
 
     if (m17forge_tetra_radio_get_view(&tetra)) {
         if (tetra.cell) {
-            snprintf(out, size, "MCC %u MNC %u", (unsigned)tetra.mcc, (unsigned)tetra.mnc);
+            snprintf(out, size, "NAC/ECC %08lX", (unsigned long)tetra.network_code);
             return;
         }
         if (tetra.encrypted) {

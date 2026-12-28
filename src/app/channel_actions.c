@@ -38,6 +38,7 @@
  */
 
 #include <stdio.h>
+#include <stdint.h>
 #include <string.h>
 #include "util.h"
 #include "text.h"
@@ -49,6 +50,7 @@
 #include "lockouts.h"
 #include "sound.h"
 #include "channel_details.h"
+#include "channel_value.h"
 #include "channel_actions.h"
 #include "dual_watch.h"
 #include "m17forge_tetra_radio.h"
@@ -69,6 +71,7 @@
 enum {
     A_DUAL_WATCH = CHANNEL_ACTIONS_FIRST,
     A_TETRA_VOICE, // TETRA speech override; kept when the same channel screen is reopened
+    A_TETRA_MODE,  // TETRA mode override: None, DMO, or TMO
     A_FILTER,
     A_DMR_FILTER,
     A_CC_SCAN,
@@ -93,11 +96,11 @@ enum {
 
 // Their order on the grid, after the channel's own tiles: first the ones a channel and a VFO share, in the same
 // places on both, then the channel's or the VFO's own settings, then the actions
-static const uint8_t channel_items[] = {A_DUAL_WATCH, A_TETRA_VOICE, A_FILTER,       A_DMR_FILTER,
+static const uint8_t channel_items[] = {A_DUAL_WATCH, A_TETRA_VOICE, A_TETRA_MODE, A_FILTER, A_DMR_FILTER,
                                         A_CC_SCAN,    A_TS_FILTER,   A_LOCKOUT,      A_TALKAROUND,
                                         A_DISTANCE_SORT, A_ADD_TO_ZONE, A_CHANNEL_TO_VFO, A_VFO_TO_CHANNEL,
                                         A_DETAILS};
-static const uint8_t vfo_items[] = {A_DUAL_WATCH, A_TETRA_VOICE, A_FILTER,     A_DMR_FILTER, A_CC_SCAN,
+static const uint8_t vfo_items[] = {A_DUAL_WATCH, A_TETRA_VOICE, A_TETRA_MODE, A_FILTER, A_DMR_FILTER, A_CC_SCAN,
                                     A_TS_FILTER,   A_LOCKOUT,     A_VFO_AB,     A_TONE_SCAN,  A_SCAN_LOW,
                                     A_SCAN_HIGH,   A_SWAP,        A_RX_TO_TX,   A_TX_TO_RX,   A_VFO_TO_NEW,
                                     A_DETAILS};
@@ -111,33 +114,51 @@ static codeplug_channel_t channel; // not on the UI task stack
 static settings_t marked;          // channel_actions_mark()
 static bool marked_talkaround;
 static bool marked_tetra_voice;
+static m17forge_tetra_mode_override_t marked_tetra_mode;
+static bool marked_tetra_vfo_mode_valid;
+static int marked_tetra_vfo_number;
+static bool marked_tetra_vfo_dmo;
 static uint8_t marked_tone_scan_type;
+
+static int ref(void);
+static bool tetra_here(void);
 
 bool channel_actions_talkaround(void)
 {
     return talkaround;
 }
 
-void channel_actions_tetra_mode_step(bool is_vfo)
+static const char *tetra_mode_name(m17forge_tetra_mode_override_t mode)
 {
-    m17forge_tetra_mode_override_t mode =
-        (m17forge_tetra_mode_override_t)((m17forge_tetra_radio_mode_override() + 1) % 3);
-    char notice[24];
-    const char *name = (mode == M17FORGE_TETRA_MODE_DMO) ? "DMO"
-                       : (mode == M17FORGE_TETRA_MODE_TMO) ? "TMO"
-                                                          : text(TEXT_NONE);
+    return (mode == M17FORGE_TETRA_MODE_DMO) ? "DMO"
+           : (mode == M17FORGE_TETRA_MODE_TMO) ? "TMO"
+                                               : text(TEXT_NONE);
+}
+
+static m17forge_tetra_mode_override_t tetra_mode_step(int direction)
+{
+    int mode = (int)m17forge_tetra_radio_mode_override() + direction;
+
+    return (m17forge_tetra_mode_override_t)CLAMP(mode, M17FORGE_TETRA_MODE_NONE, M17FORGE_TETRA_MODE_TMO);
+}
+
+static void tetra_mode_set(m17forge_tetra_mode_override_t mode)
+{
+    bool is_vfo = ref() < 0;
 
     m17forge_tetra_radio_set_mode_override(mode);
     if (is_vfo && (mode != M17FORGE_TETRA_MODE_NONE)) {
         codeplug_set_tetra_dmo(vfo_screen_vfo(vfo_screen_current()), mode == M17FORGE_TETRA_MODE_DMO);
         vfo_screen_mark_changed(vfo_screen_current());
     }
-    // A channel's saved mode remains intact; retune applies the temporary override. A VFO's normal event also
-    // supplies its updated codeplug record, while this retune handles the NONE choice (which changes no record).
     radio_retune();
-    ui_key_beep((mode == M17FORGE_TETRA_MODE_NONE) ? SOUND_KEY_FIRST_ITEM : SOUND_KEY);
-    snprintf(notice, sizeof(notice), "TETRA %s", name);
-    ui_notify_text(TEXT_MODE, notice, UI_NOTICE_INFO, 1500);
+}
+
+void channel_actions_open_tetra_mode_menu(void)
+{
+    if (tetra_here()) {
+        ui_push(&channel_value_screen, (void *)(uintptr_t)(A_TETRA_MODE + 1));
+    }
 }
 
 bool channel_actions_owns(int item)
@@ -248,6 +269,9 @@ void channel_actions_change(int item, int direction)
             return;
         case A_TETRA_VOICE:
             m17forge_tetra_radio_set_voice(on);
+            return;
+        case A_TETRA_MODE:
+            tetra_mode_set(tetra_mode_step(direction));
             return;
         case A_VFO_AB:
             settings.current_vfo_number = (uint8_t)(on ? 1 : 0);
@@ -442,6 +466,10 @@ void channel_actions_format(int item, char *label, size_t label_size, char *valu
         }
     }
     switch (item) {
+        case A_TETRA_MODE:
+            snprintf(label, label_size, "TETRA mode");
+            shown = tetra_mode_name(m17forge_tetra_radio_mode_override());
+            break;
         case A_VFO_AB:
             snprintf(label, label_size, "VFO");
             shown = (settings.current_vfo_number == 0) ? "A" : "B";
@@ -521,7 +549,7 @@ int channel_actions_items(uint8_t *items, int max)
         bool of_use = ((list[i] != A_TALKAROUND) || talkaround_possible()) &&
                       ((list[i] != A_DISTANCE_SORT) || !in_all_channels()) &&
                       ((list[i] != A_TONE_SCAN) || tone_scan_possible()) &&
-                      ((list[i] != A_TETRA_VOICE) || tetra_here());
+                      (((list[i] != A_TETRA_VOICE) && (list[i] != A_TETRA_MODE)) || tetra_here());
 
         if (of_use) {
             items[count++] = list[i];
@@ -535,6 +563,11 @@ void channel_actions_mark(void)
     marked = settings;
     marked_talkaround = talkaround;
     marked_tetra_voice = m17forge_tetra_radio_voice();
+    marked_tetra_mode = m17forge_tetra_radio_mode_override();
+    marked_tetra_vfo_mode_valid = ref() < 0;
+    marked_tetra_vfo_number = marked_tetra_vfo_mode_valid ? vfo_screen_current() : 0;
+    marked_tetra_vfo_dmo = marked_tetra_vfo_mode_valid &&
+                           codeplug_channel_tetra_dmo(vfo_screen_vfo(marked_tetra_vfo_number));
     marked_tone_scan_type = tone_scan_type;
 }
 
@@ -548,7 +581,13 @@ void channel_actions_back_to_mark(void)
     settings = marked;
     talkaround = marked_talkaround;
     m17forge_tetra_radio_set_voice(marked_tetra_voice);
+    m17forge_tetra_radio_set_mode_override(marked_tetra_mode);
+    if (marked_tetra_vfo_mode_valid) {
+        codeplug_set_tetra_dmo(vfo_screen_vfo(marked_tetra_vfo_number), marked_tetra_vfo_dmo);
+        vfo_screen_mark_changed(marked_tetra_vfo_number);
+    }
     tone_scan_type = marked_tone_scan_type;
+    radio_retune();
     if (changed) {
         settings_changed();
     }
@@ -578,6 +617,18 @@ void channel_actions_preview(int item, int steps, char *value, size_t value_size
     }
     if (item == A_TETRA_VOICE) {
         snprintf(value, value_size, "%s", on_off((steps == 0) ? m17forge_tetra_radio_voice() : (steps > 0)));
+        return;
+    }
+    if (item == A_TETRA_MODE) {
+        m17forge_tetra_mode_override_t mode = m17forge_tetra_radio_mode_override();
+
+        for (int n = 0; n < ((steps < 0) ? -steps : steps); n++) {
+            int next = (int)mode + ((steps > 0) ? 1 : -1);
+
+            mode = (m17forge_tetra_mode_override_t)CLAMP(next, M17FORGE_TETRA_MODE_NONE,
+                                                         M17FORGE_TETRA_MODE_TMO);
+        }
+        snprintf(value, value_size, "%s", tetra_mode_name(mode));
         return;
     }
     if ((item == A_SCAN_LOW) || (item == A_SCAN_HIGH)) {

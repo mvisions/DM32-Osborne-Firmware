@@ -14,7 +14,9 @@ typedef struct {
     bool voice;
     uint8_t quality;
     uint8_t calls;
+    uint8_t cc; // TETRA's 6-bit cell colour code
     uint16_t mcc, mnc, la;
+    uint32_t network_code; // MCC | MNC | CC, the TETRA extended colour code (30 bits)
     uint32_t frequency_hz, main_frequency_hz;
     uint32_t ssi, party;
     int16_t rssi_dbm, offset_hz;
