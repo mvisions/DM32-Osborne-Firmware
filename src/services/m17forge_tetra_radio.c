@@ -59,7 +59,8 @@ static uint8_t memory_store[TETRA_MEMORY_STORE_BYTES] TETRA_OVERLAY_BSS;
 static int8_t active_memory_slot = -1;
 static bool memory_dirty;
 static volatile bool tetra_voice_on;
-static volatile bool tetra_voice_override; // the menu choice survives scan hops while the radio remains in TETRA
+static volatile bool tetra_voice_override; // manual voice choice survives zone/channel changes until reboot
+static volatile m17forge_tetra_mode_override_t tetra_mode_override;
 static bool receiver_voice_bound;   // receiver-task-owned: the core currently has an audio callback
 static bool voice_tables_checked;
 static bool voice_tables_present;
@@ -110,6 +111,16 @@ void m17forge_tetra_radio_clear_voice_override(void)
 bool m17forge_tetra_radio_voice(void)
 {
     return tetra_voice_on;
+}
+
+void m17forge_tetra_radio_set_mode_override(m17forge_tetra_mode_override_t mode)
+{
+    tetra_mode_override = (mode <= M17FORGE_TETRA_MODE_TMO) ? mode : M17FORGE_TETRA_MODE_NONE;
+}
+
+m17forge_tetra_mode_override_t m17forge_tetra_radio_mode_override(void)
+{
+    return tetra_mode_override;
 }
 
 bool m17forge_tetra_radio_voice_tables_available(void)
@@ -355,8 +366,13 @@ static const afrx_ops_t receiver_ops = {
 
 bool m17forge_tetra_radio_start(uint32_t frequency_hz, bool direct)
 {
+    m17forge_tetra_mode_override_t mode = m17forge_tetra_radio_mode_override();
+
     if (!frequency_hz || afrx_running(&receiver_ops)) {
         return false;
+    }
+    if (mode != M17FORGE_TETRA_MODE_NONE) {
+        direct = (mode == M17FORGE_TETRA_MODE_DMO);
     }
     start_frequency_hz = frequency_hz;
     start_direct = direct;

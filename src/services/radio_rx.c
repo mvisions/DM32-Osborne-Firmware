@@ -712,8 +712,8 @@ void tune_channel(const codeplug_channel_t *next, bool valid)
         }
         // TETRA: receive-only M17Forge core through the Osborne wide-tap, radio-follow and PCM-queue adapter.
         if (rs.channel.mode == CODEPLUG_MODE_TETRA) {
-            // A channel's saved CPS choice is the voice default. The radio-menu override survives screen close and
-            // scan hops between TETRA channels; radio_set_channel() clears it only when leaving TETRA.
+            // A channel's saved CPS choice is the default until a manual voice choice is made; that choice survives
+            // zone/channel changes for this power session.
             m17forge_tetra_radio_set_voice_default(codeplug_channel_tetra_voice(&rs.channel));
             rs.tetra_running = m17forge_tetra_radio_start(rs.channel.rx_freq,
                                                          codeplug_channel_tetra_dmo(&rs.channel));

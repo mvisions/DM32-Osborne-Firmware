@@ -110,8 +110,8 @@ static void draw(void)
     list_view_draw_row(7, &row);
 
     row.name = "Developers";
-    row.value = "mvisions";
-    row.small_value = false;
+    row.value = "mvisions / paypal.me/recmega/10";
+    row.small_value = true;
     list_view_draw_row(8, &row);
 
     bars_draw_keys(NULL, text(TEXT_UI_BACK));

@@ -46,7 +46,7 @@ typedef enum {
     KEYMAP_CONTACT_LIST,       // SK2 + #: the contact quick list
     KEYMAP_REVERSE_REPEATER,   // # held: RX and TX frequencies swapped (channel)
     KEYMAP_TS_OR_BANDWIDTH,    // *: DMR timeslot, FM 12.5 / 25 kHz
-    KEYMAP_TS_CLEAR,           // * held: the timeslot of the contact or channel again
+    KEYMAP_TS_CLEAR,           // * held (channel): clear TS override; on TETRA, cycle the mode override
     KEYMAP_MODE,               // SK1 + *: FM / DMR (SK2 + * can't be read on the DM-32)
     KEYMAP_TG_OR_SQUELCH_UP,   // RIGHT: DMR next TG of the RX group, FM squelch up
     KEYMAP_TG_OR_SQUELCH_DOWN, // LEFT
@@ -68,7 +68,7 @@ typedef enum {
     KEYMAP_MONITOR,            // none by default: the squelch held open on an analog channel, on / off (#313)
     KEYMAP_MONITOR_HOLD,       // none by default: the same while held (keymap_held()); not a side key alone
     KEYMAP_P25_HOLD,           // none by default: P25 trunking, the talk group followed held / released (#402)
-    KEYMAP_TETRA_MODE,         // * held (VFO): switch TETRA between TMO and DMO
+    KEYMAP_TETRA_MODE,         // * held (VFO): cycle the TETRA mode override (None / DMO / TMO)
     KEYMAP_ACTIONS
 } keymap_action_t;
 

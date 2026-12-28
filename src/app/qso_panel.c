@@ -386,6 +386,7 @@ void qso_panel_draw_tetra(const m17forge_tetra_view_t *call, const char *channel
     const char *voice_status = NULL;
     char group[28];
     char talker[20];
+    char network[32];
     char quality[12];
     int dbm;
 
@@ -425,6 +426,10 @@ void qso_panel_draw_tetra(const m17forge_tetra_view_t *call, const char *channel
     if (call->party) {
         snprintf(talker, sizeof(talker), "ID %lu", (unsigned long)call->party);
         chip_add(&details, ICONS_COUNT, talker, THEME_COLOUR_TEXT_DIM, false);
+    }
+    if (call->cell) {
+        snprintf(network, sizeof(network), "MCC %u MNC %u", (unsigned)call->mcc, (unsigned)call->mnc);
+        chip_add(&details, ICONS_COUNT, network, THEME_COLOUR_TEXT_DIM, false);
     }
     if (call->quality != 0xFF) {
         snprintf(quality, sizeof(quality), "Q%u%%", (unsigned)call->quality);

@@ -1,4 +1,4 @@
-# DM32 Osborne Firmware 2.4.34
+# DM32 Osborne Firmware 2.4.37
 
 Código fuente del firmware Osborne para Baofeng DM-32/DM-32UV (HR_C7000 / CK803S). Este repositorio contiene el firmware; el CPS web y sus paquetes de idioma están en [Osborne-CPS](https://github.com/mvisions/Osborne-CPS).
 
@@ -6,7 +6,8 @@ Código fuente del firmware Osborne para Baofeng DM-32/DM-32UV (HR_C7000 / CK803
 
 - TETRA Voice está disponible en VFO y canales.
 - Cada canal guarda TMO/DMO en su ficha.
-- En VFO TETRA, `*` mantenido alterna TMO/DMO; esa asignación no afecta al modo canal.
+- En TETRA, `*` mantenido cicla **None → DMO → TMO**. En VFO, DMO/TMO actualiza el modo guardado; en canales aplica un override temporal. Al seleccionar FM, vuelve a None.
+- La elección manual de TETRA Voice se conserva al cambiar de zona o canal durante la sesión. La red se muestra como MCC/MNC cuando se decodifica.
 - El código fuente incluye el receptor, el decodificador ACELP y las tablas TETRA Voice con su atribución.
 
 ## Ajedrez Online DMR
@@ -21,19 +22,23 @@ Se necesita MSYS2 con `make` y el toolchain C-SKY GCC para CK803S. En PowerShell
 
 ```powershell
 cd src
-make CROSS=csky-elfabiv2- GITVERSION=2.4.36 BUILD=build-osborne-2.4.36
+make CROSS=csky-elfabiv2- GITVERSION=2.4.37 BUILD=build-osborne-2.4.37
 ```
 
-La compilación usa optimización de tamaño para el límite de memoria flash CK803S; el enlazador falla si la imagen supera el área de aplicación. El resultado base es `src/build-osborne-2.4.36/osborne.bin`. Para generar la imagen con voz TETRA, ejecuta `make CROSS=csky-elfabiv2- GITVERSION=2.4.36 BUILD=build-osborne-2.4.36 build-osborne-2.4.36/osborne_tetra.bin`; consulta [docs/tetra.md](docs/tetra.md).
+La compilación usa optimización de tamaño para el límite de memoria flash CK803S; el enlazador falla si la imagen supera el área de aplicación. El resultado base es `src/build-osborne-2.4.37/osborne.bin`. Para generar la imagen con voz TETRA, ejecuta `make CROSS=csky-elfabiv2- GITVERSION=2.4.37 BUILD=build-osborne-2.4.37 build-osborne-2.4.37/osborne_tetra.bin`; consulta [docs/tetra.md](docs/tetra.md).
 
 ## Release
 
-La versión 2.4.36 corrige la ubicación de los accesos GPS, Mensajes, Satélites y Últimos escuchados: quedan únicamente en Utilidades. Conserva la corrección del escaneo FM analógico y las funciones anteriores, incluido TETRA Voice. Consulta [RELEASE-NOTES-v2.4.36.md](RELEASE-NOTES-v2.4.36.md) y [VERSION.txt](VERSION.txt).
+La versión 2.4.37 mejora el selector TETRA TMO/DMO, la visualización MCC/MNC y la persistencia de TETRA Voice entre zonas; conserva las funciones de 2.4.36. Consulta [RELEASE-NOTES-v2.4.37.md](RELEASE-NOTES-v2.4.37.md) y [VERSION.txt](VERSION.txt).
 
 Para que el CPS instale automáticamente nuevas versiones, cada Release de firmware debe publicar `osbornedmr.bin`, `updater.bin`, `dumper.bin` y `VERSION.txt` con esos nombres exactos. El CPS sincroniza la release estable más reciente cada hora.
 
 ## Actualización automática del CPS
 
 El CPS web sincroniza la release estable más reciente de este repositorio cada hora. Para instalar automáticamente versiones nuevas, publica estos cuatro assets con esos nombres exactos en cada Release: `osbornedmr.bin`, `updater.bin`, `dumper.bin` y `VERSION.txt`. La primera línea de `VERSION.txt` debe ser `Osborne X.Y.Z` y coincidir con el tag.
+
+## Donaciones
+
+Si Osborne te resulta útil, puedes ayudar a mantener y ampliar el proyecto con una donación por [PayPal](https://paypal.me/recmega/10).
 
 Se conservan los avisos y licencias de cada componente en [LICENSE](LICENSE) y [NOTICE](NOTICE).

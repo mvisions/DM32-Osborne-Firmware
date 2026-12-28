@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2026 Junqiang Shi, VA3BPF / BG8AM
  *
  * Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
@@ -746,7 +746,9 @@ static bool do_action(keymap_action_t action)
             }
             break;
         case KEYMAP_TS_CLEAR:
-            if (!lockouts_followed_group(true) && dmr) {
+            if (channel.mode == CODEPLUG_MODE_TETRA) {
+                channel_actions_tetra_mode_step(false);
+            } else if (!lockouts_followed_group(true) && dmr) {
                 tx_target_clear_timeslot();
             }
             break;
@@ -1291,13 +1293,15 @@ static void draw(void)
                 snprintf(line, sizeof(line), "%s %lu", tetra.direct ? "DMO" : "TMO", (unsigned long)tetra.ssi);
                 panel.line_icon = ICONS_TALKGROUP;
                 panel.line_text = line;
-                if (tetra.party) {
+                if (tetra.cell) {
+                    snprintf(detail, sizeof(detail), "MCC %u MNC %u", (unsigned)tetra.mcc, (unsigned)tetra.mnc);
+                    panel.line_detail = detail;
+                } else if (tetra.party) {
                     snprintf(detail, sizeof(detail), "ID %lu", (unsigned long)tetra.party);
                     panel.line_detail = detail;
                 }
-            } else if (tetra.sysinfo) {
-                snprintf(line, sizeof(line), "%s %u/%u", tetra.direct ? "DMO" : "TMO",
-                         (unsigned)tetra.mcc, (unsigned)tetra.mnc);
+            } else if (tetra.cell || tetra.sysinfo) {
+                snprintf(line, sizeof(line), "MCC %u MNC %u", (unsigned)tetra.mcc, (unsigned)tetra.mnc);
                 panel.line_text = line;
             } else {
                 panel.line_text = tetra.direct ? "DMO RX" : "TMO RX";

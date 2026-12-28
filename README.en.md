@@ -1,4 +1,4 @@
-# DM32 Osborne Firmware 2.4.33
+# DM32 Osborne Firmware 2.4.37
 
 Firmware source for the Baofeng DM-32/DM-32UV (HR_C7000 / CK803S). This is the firmware repository; the web CPS and language packs are in [Osborne-CPS](https://github.com/mvisions/Osborne-CPS).
 
@@ -6,7 +6,8 @@ Firmware source for the Baofeng DM-32/DM-32UV (HR_C7000 / CK803S). This is the f
 
 - TETRA Voice is available in both VFO and channel mode.
 - Each channel stores TMO/DMO in its channel details.
-- In a TETRA VFO, holding `*` toggles TMO/DMO; this shortcut does not affect channel mode.
+- In TETRA, holding `*` cycles **None → DMO → TMO**. On a VFO, DMO/TMO updates its saved mode; on a channel it applies a temporary override. Selecting FM clears the override.
+- A manual TETRA Voice choice is retained across zone/channel changes for the current session. The network identity is shown as MCC/MNC when decoded.
 - The source includes the receiver, ACELP decoder, and attributed TETRA Voice codebook tables.
 
 ## Online DMR Chess
@@ -21,19 +22,23 @@ MSYS2 `make` and the C-SKY GCC toolchain for CK803S are required. Add the MSYS2 
 
 ```powershell
 cd src
-make CROSS=csky-elfabiv2- GITVERSION=2.4.34 BUILD=build-osborne-2.4.34
+make CROSS=csky-elfabiv2- GITVERSION=2.4.37 BUILD=build-osborne-2.4.37
 ```
 
-The build uses size optimization for the CK803S flash limit; the linker rejects images that exceed the application area. The base output is `src/build-osborne-2.4.34/osborne.bin`. To build the TETRA-voice image, run `make CROSS=csky-elfabiv2- GITVERSION=2.4.34 BUILD=build-osborne-2.4.34 build-osborne-2.4.34/osborne_tetra.bin`; see [docs/tetra.md](docs/tetra.md).
+The build uses size optimization for the CK803S flash limit; the linker rejects images that exceed the application area. The base output is `src/build-osborne-2.4.37/osborne.bin`. To build the TETRA-voice image, run `make CROSS=csky-elfabiv2- GITVERSION=2.4.37 BUILD=build-osborne-2.4.37 build-osborne-2.4.37/osborne_tetra.bin`; see [docs/tetra.md](docs/tetra.md).
 
 ## Release
 
-Version 2.4.33 retains the 2.4.32 graphics, CPS, manual, and languages, and adds the VFO TMO/DMO switch. See [RELEASE-NOTES-v2.4.33.md](RELEASE-NOTES-v2.4.33.md) and [VERSION.txt](VERSION.txt).
+Version 2.4.37 improves the TETRA TMO/DMO selector, MCC/MNC display, and TETRA Voice persistence across zones; it retains the 2.4.36 features. See [RELEASE-NOTES-v2.4.37.md](RELEASE-NOTES-v2.4.37.md) and [VERSION.txt](VERSION.txt).
 
 For automatic CPS installation, each firmware Release must publish `osbornedmr.bin`, `updater.bin`, `dumper.bin`, and `VERSION.txt` with those exact names. The CPS syncs the latest stable release every hour.
 
 ## Automatic CPS updates
 
 The Osborne web CPS syncs the latest stable release from this repository every hour. To make a new firmware version install automatically, attach these four assets with these exact names to every Release: `osbornedmr.bin`, `updater.bin`, `dumper.bin`, and `VERSION.txt`. The first line of `VERSION.txt` must be `Osborne X.Y.Z` and match the tag.
+
+## Donations
+
+If Osborne is useful to you, you can help maintain and grow the project with a [PayPal donation](https://paypal.me/recmega/10).
 
 File-specific notices and licenses are preserved in [LICENSE](LICENSE) and [NOTICE](NOTICE).

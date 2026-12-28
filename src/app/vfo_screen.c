@@ -78,6 +78,7 @@
 #include "lockouts.h"
 #include "channel_details.h"
 #include "channel_grid.h"
+#include "channel_actions.h"
 #include "vfo_screen.h"
 #include "power.h"
 #include "lock_screen.h"
@@ -774,9 +775,7 @@ static bool do_action(keymap_action_t action)
             return true;
         case KEYMAP_TETRA_MODE:
             if (vfo()->mode == CODEPLUG_MODE_TETRA) {
-                codeplug_set_tetra_dmo(vfo(), !codeplug_channel_tetra_dmo(vfo()));
-                ui_key_beep(codeplug_channel_tetra_dmo(vfo()) ? SOUND_KEY : SOUND_KEY_FIRST_ITEM);
-                changed();
+                channel_actions_tetra_mode_step(true);
             }
             return true;
         case KEYMAP_MODE:
@@ -1058,6 +1057,10 @@ static void tetra_status_text(char *out, size_t size)
     const char *state = "";
 
     if (m17forge_tetra_radio_get_view(&tetra)) {
+        if (tetra.cell) {
+            snprintf(out, size, "MCC %u MNC %u", (unsigned)tetra.mcc, (unsigned)tetra.mnc);
+            return;
+        }
         if (tetra.encrypted) {
             state = "ENC";
         } else if (!m17forge_tetra_radio_voice_tables_available()) {

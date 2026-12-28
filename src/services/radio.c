@@ -374,18 +374,14 @@ void radio_start(void)
 void radio_set_channel(const codeplug_channel_t *new_channel)
 {
     bool valid = (new_channel != NULL);
-    bool clear_tetra_voice_override = false;
+    bool clear_tetra_mode_override = false;
 
     taskENTER_CRITICAL();
     if ((valid != rs.has_requested) || (valid && (memcmp(&rs.requested, new_channel, sizeof(rs.requested)) != 0))) {
-        bool was_tetra = rs.has_requested && (rs.requested.mode == CODEPLUG_MODE_TETRA);
-        bool is_tetra = valid && (new_channel->mode == CODEPLUG_MODE_TETRA);
-
-        // A manual TETRA Voice choice survives scan steps and channel switches while the radio stays in TETRA.
-        // Leave TETRA (or turn the receiver off) to resume each channel's CPS default.
-        clear_tetra_voice_override = !was_tetra || !is_tetra;
         if (valid) {
             memcpy(&rs.requested, new_channel, sizeof(rs.requested));
+            // The long-star DMO/TMO selection is temporary, but an FM channel returns to each channel's own mode.
+            clear_tetra_mode_override = (new_channel->mode == CODEPLUG_MODE_FM);
         }
         rs.has_requested = valid;
         rs.channel_gen++;
@@ -394,8 +390,8 @@ void radio_set_channel(const codeplug_channel_t *new_channel)
         rs.tetra_follow_pending = false;
     }
     taskEXIT_CRITICAL();
-    if (clear_tetra_voice_override) {
-        m17forge_tetra_radio_clear_voice_override();
+    if (clear_tetra_mode_override) {
+        m17forge_tetra_radio_set_mode_override(M17FORGE_TETRA_MODE_NONE);
     }
     if (rs.monitor && (!valid || (new_channel->rx_freq != rs.monitor_freq) || (new_channel->mode != rs.monitor_mode))) {
         radio_monitor(NULL);

@@ -52,6 +52,7 @@
 #include "channel_actions.h"
 #include "dual_watch.h"
 #include "m17forge_tetra_radio.h"
+#include "radio.h"
 
 // Bits of settings.bitfield_options (the main firmware's BIT_x)
 #define BIT_DUAL_WATCH    (1UL << 10) // BIT_DUAL_WATCH
@@ -115,6 +116,28 @@ static uint8_t marked_tone_scan_type;
 bool channel_actions_talkaround(void)
 {
     return talkaround;
+}
+
+void channel_actions_tetra_mode_step(bool is_vfo)
+{
+    m17forge_tetra_mode_override_t mode =
+        (m17forge_tetra_mode_override_t)((m17forge_tetra_radio_mode_override() + 1) % 3);
+    char notice[24];
+    const char *name = (mode == M17FORGE_TETRA_MODE_DMO) ? "DMO"
+                       : (mode == M17FORGE_TETRA_MODE_TMO) ? "TMO"
+                                                          : text(TEXT_NONE);
+
+    m17forge_tetra_radio_set_mode_override(mode);
+    if (is_vfo && (mode != M17FORGE_TETRA_MODE_NONE)) {
+        codeplug_set_tetra_dmo(vfo_screen_vfo(vfo_screen_current()), mode == M17FORGE_TETRA_MODE_DMO);
+        vfo_screen_mark_changed(vfo_screen_current());
+    }
+    // A channel's saved mode remains intact; retune applies the temporary override. A VFO's normal event also
+    // supplies its updated codeplug record, while this retune handles the NONE choice (which changes no record).
+    radio_retune();
+    ui_key_beep((mode == M17FORGE_TETRA_MODE_NONE) ? SOUND_KEY_FIRST_ITEM : SOUND_KEY);
+    snprintf(notice, sizeof(notice), "TETRA %s", name);
+    ui_notify_text(TEXT_MODE, notice, UI_NOTICE_INFO, 1500);
 }
 
 bool channel_actions_owns(int item)
