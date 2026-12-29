@@ -72,6 +72,7 @@ typedef struct {
     void (*set_demod)(trx_demod_t demod);
     void (*set_bandwidth)(trx_bandwidth_t bandwidth);
     bool (*tetra_wide_capture)(bool on); // optional 32 kHz wide-tap RF filter (FD6818 only, initially)
+    bool (*tetra_raw_supported)(void);   // setup B's raw mixer branch for the M17Forge TETRA receiver
     void (*am_gain_reset)(void);
     void (*am_wide)(void); // data in AM: a wider AF filter for ACARS
     uint8_t (*am_gain_step)(void);

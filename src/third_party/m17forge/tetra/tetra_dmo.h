@@ -34,6 +34,7 @@ typedef struct {
 	uint32_t master;		// whose synchronization the channel has
 	uint8_t pdu[36];
 	uint8_t seq0[27], seq[54];	// scrambling: synchronization bursts', and the call's
+	uint8_t sure[432];		// how sure each bit of the block being read is
 	uint16_t surv[TETRA_CODE_SURV];	// free while on_slot runs
 } tetra_dmo_t;
 
@@ -44,4 +45,3 @@ void tetra_dmo_rx(tetra_dmo_t *m, const tetra_burst_t *b, int32_t slots);
 void tetra_dmo_quiet(tetra_dmo_t *m);
 
 #endif
-

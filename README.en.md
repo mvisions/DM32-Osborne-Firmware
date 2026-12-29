@@ -1,4 +1,4 @@
-# DM32 Osborne Firmware 2.4.39
+# DM32 Osborne Firmware 2.5.40
 
 Firmware source for the Baofeng DM-32/DM-32UV (HR_C7000 / CK803S). This is the firmware repository; the web CPS and language packs are in [Osborne-CPS](https://github.com/mvisions/Osborne-CPS).
 
@@ -8,6 +8,7 @@ Firmware source for the Baofeng DM-32/DM-32UV (HR_C7000 / CK803S). This is the f
 - Each channel stores TMO/DMO in its channel details.
 - In a TETRA VFO, holding `*` opens the visible **None / DMO / TMO** selector. DMO/TMO updates the VFO's saved mode; on channels it applies a temporary override. Tuning FM clears the override.
 - A manual TETRA Voice choice is retained across zone/channel changes for the current session. The TETRA network code (**NAC/ECC**) and MCC/MNC/CC are shown when decoded.
+- TETRA DMO receive has an FD6818B set-up B raw-mixer path, tested on a physical radio; TMO on set-up B remains unverified.
 - The source includes the receiver, ACELP decoder, and attributed TETRA Voice codebook tables.
 
 ## NOAA and Aircraft
@@ -18,7 +19,7 @@ Firmware source for the Baofeng DM-32/DM-32UV (HR_C7000 / CK803S). This is the f
 
 ## Online DMR Chess
 
-Play by DMR SMS between two radios. To open it from broadcast FM, tune to your favourite station and hold **SK2 + 0** to open the hidden menu; the station keeps playing while you open **Menu → Chess** and play. Choose **2 Players / Online** to invite the other DMR ID.
+Play by DMR SMS between two radios. Hold **SK2 + 0** from broadcast FM, a channel, or the VFO to open the hidden menu. Broadcast FM or the underlying channel/VFO remains active while you browse the menu and open a utility. Choose **2 Players / Online** to invite the other DMR ID.
 
 Guides: [Español](docs/chess-online.es.md) · [English](docs/chess-online.en.md) · [Русский](docs/chess-online.ru.md) · [中文](docs/chess-online.zh.md).
 
@@ -28,14 +29,14 @@ MSYS2 `make` and the C-SKY GCC toolchain for CK803S are required. Add the MSYS2 
 
 ```powershell
 cd src
-make CROSS=csky-elfabiv2- OPTIMIZE=-Os GITVERSION=2.4.39 BUILD=build-osborne-2.4.39
+make CROSS=csky-elfabiv2- OPTIMIZE=-Os GITVERSION=2.5.40 BUILD=build-osborne-2.5.40
 ```
 
-The build uses `-Os` to fit the CK803S flash limit; the linker rejects images that exceed the application area. The base output is `src/build-osborne-2.4.39/osborne.bin`. To build the TETRA-voice image, run `make CROSS=csky-elfabiv2- OPTIMIZE=-Os GITVERSION=2.4.39 BUILD=build-osborne-2.4.39 build-osborne-2.4.39/osborne_tetra.bin`; see [docs/tetra.md](docs/tetra.md).
+The build uses `-Os` to fit the CK803S flash limit; the linker rejects images that exceed the application area. The base output is `src/build-osborne-2.5.40/osborne.bin`. To build the TETRA-voice image, run `make CROSS=csky-elfabiv2- OPTIMIZE=-Os GITVERSION=2.5.40 BUILD=build-osborne-2.5.40 build-osborne-2.5.40/osborne_tetra.bin`; see [docs/tetra.md](docs/tetra.md).
 
 ## Release
 
-Version 2.4.39 adds NOAA Weather Radio and ACARS message reception under Utilities. It retains the TETRA fixes from 2.4.38. See [RELEASE-NOTES-v2.4.39.md](RELEASE-NOTES-v2.4.39.md) and [VERSION.txt](VERSION.txt).
+Version 2.5.40 adds TETRA receive on FD6818B set-up B, a stronger FM weak-station seek, and the `SK2 + 0` hidden menu from channel/VFO screens while preserving receive audio. It retains the 2.4.39 NOAA and ACARS features. See [RELEASE-NOTES-v2.5.40.md](RELEASE-NOTES-v2.5.40.md) and [VERSION.txt](VERSION.txt).
 
 For automatic CPS installation, each firmware Release must publish `osbornedmr.bin`, `updater.bin`, `dumper.bin`, and `VERSION.txt` with those exact names. The CPS syncs the latest stable release every hour.
 

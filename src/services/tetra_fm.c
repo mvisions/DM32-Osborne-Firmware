@@ -156,7 +156,7 @@ uint32_t tetra_fm_process(tetra_fm_t *state, const int16_t *samples, uint32_t co
     return written;
 }
 
-uint8_t tetra_fm_dibit(uint32_t phase_step_q32)
+uint8_t osborne_tetra_fm_dibit(uint32_t phase_step_q32)
 {
     return tetra_fm_phase_quadrant_dibit((uint8_t)(phase_step_q32 >> 30));
 }

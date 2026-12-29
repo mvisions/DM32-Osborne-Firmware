@@ -52,8 +52,6 @@
 // REG_CTRL
 #define CTRL_DHIZ       0x8000 // audio outputs driven
 #define CTRL_DMUTE      0x4000 // not muted
-#define CTRL_SEEKUP     0x0200
-#define CTRL_SEEK       0x0100
 #define CTRL_RDS_EN     0x0008
 #define CTRL_NEW_METHOD 0x0004
 #define CTRL_SOFT_RESET 0x0002
@@ -69,7 +67,6 @@
 #define STATUS_RDSR 0x8000 // an RDS group is ready
 #define STATUS_STC  0x4000 // seek / tune complete
 #define STATUS_ST   0x0400 // stereo
-#define STATUS_CHAN 0x03FF
 // REG_RSSI
 #define RSSI_SHIFT   9
 #define RSSI_FM_TRUE 0x0100
@@ -84,9 +81,39 @@
 #define RDS_CARRIAGE_RETURN 0x0D // end of the radio text
 #define RDS_SAME_GROUP_MS   60   // the same blocks again sooner: the group read twice (a group every 88 ms)
 
+// The RDA5807's built-in seek uses a fixed threshold and can skip weak local stations. Sweep the band in 100 kHz
+// steps instead: track the local noise floor, then require the chip's station/stereo indication to persist at a
+// promising frequency. These are receiver-status criteria, not a copied driver implementation.
+#define SEEK_MIN_RSSI       24u
+#define SEEK_RISE           3u
+#define SEEK_CLEAR_RISE     8u
+#define SEEK_CONFIRM_POLLS  20u
+#define SEEK_CONFIRM_EARLY  8u
+
+typedef struct {
+    bool active;
+    bool up;
+    bool tuning;
+    bool settled;
+    bool checking;
+    bool clear;
+    bool initialized;
+    uint16_t start;
+    uint16_t at;
+    uint16_t best;
+    uint16_t steps;
+    uint8_t floor;
+    uint8_t last;
+    uint8_t best_rssi;
+    uint8_t samples;
+    uint8_t station_samples;
+    uint8_t stereo_samples;
+    uint8_t rds_samples;
+} fm_seek_t;
+
 static bool is_on = false;
 static bool seeking = false;
-static uint16_t seek_bits = 0; // CTRL_SEEK and its direction while seeking
+static fm_seek_t seek;
 static bool muted = false;
 static uint16_t frequency = 999;
 
@@ -282,7 +309,7 @@ void fm_broadcast_mute(bool mute)
 {
     if (is_on && (mute != muted)) {
         muted = mute;
-        chip_write(REG_CTRL, ctrl() | (seeking ? seek_bits : 0)); // a seek up goes on up
+        chip_write(REG_CTRL, ctrl());
     }
 }
 
@@ -297,6 +324,7 @@ bool fm_broadcast_start(uint16_t start_frequency)
     chip_write(REG_VOLUME, VOLUME_VALUE);
     is_on = true;
     seeking = false;
+    memset(&seek, 0, sizeof(seek));
     fm_broadcast_tune(start_frequency);
     fm_broadcast_pause(false);
     return true;
@@ -326,6 +354,7 @@ void fm_broadcast_stop(void)
         chip_write(REG_CTRL, 0x0000); // powered down
         is_on = false;
         seeking = false;
+        memset(&seek, 0, sizeof(seek));
     }
 }
 
@@ -342,20 +371,149 @@ void fm_broadcast_tune(uint16_t to)
         to = FM_BROADCAST_FREQ_MIN;
     }
     if (seeking) {
-        chip_write(REG_CTRL, ctrl()); // stops the seek
+        chip_write(REG_CTRL, ctrl());
         seeking = false;
+        memset(&seek, 0, sizeof(seek));
     }
     frequency = to;
     rds_clear();
     chip_write(REG_CHANNEL, ((to - FM_BROADCAST_FREQ_MIN) << CHANNEL_SHIFT) | CHANNEL_TUNE);
 }
 
+static void seek_program(uint16_t to)
+{
+    seek.at = to;
+    seek.tuning = true;
+    seek.settled = false;
+    seek.samples = 0;
+    seek.station_samples = 0;
+    seek.stereo_samples = 0;
+    seek.rds_samples = 0;
+    frequency = to;
+    rds_clear();
+    chip_write(REG_CHANNEL, ((to - FM_BROADCAST_FREQ_MIN) << CHANNEL_SHIFT) | CHANNEL_TUNE);
+}
+
+static void seek_finish(uint16_t to)
+{
+    seek.active = false;
+    seeking = false;
+    if (to != frequency) {
+        frequency = to;
+        rds_clear();
+        chip_write(REG_CHANNEL, ((to - FM_BROADCAST_FREQ_MIN) << CHANNEL_SHIFT) | CHANNEL_TUNE);
+    }
+}
+
+static void seek_next(void)
+{
+    uint16_t band_steps = (uint16_t)(FM_BROADCAST_FREQ_MAX - FM_BROADCAST_FREQ_MIN + 1);
+    uint16_t next;
+
+    if (++seek.steps >= band_steps) {
+        seek_finish(seek.start); // one full pass: return to the starting frequency
+        return;
+    }
+    if (seek.up) {
+        next = (seek.at >= FM_BROADCAST_FREQ_MAX) ? FM_BROADCAST_FREQ_MIN : (uint16_t)(seek.at + 1);
+    } else {
+        next = (seek.at <= FM_BROADCAST_FREQ_MIN) ? FM_BROADCAST_FREQ_MAX : (uint16_t)(seek.at - 1);
+    }
+    seek_program(next);
+}
+
+static void seek_check_best(bool tune_best)
+{
+    seek.checking = true;
+    seek.samples = 0;
+    seek.station_samples = 0;
+    seek.stereo_samples = 0;
+    seek.rds_samples = 0;
+    if (tune_best && (seek.best != frequency)) {
+        seek_program(seek.best);
+    } else {
+        seek.tuning = false;
+        seek.settled = true;
+    }
+}
+
+static void seek_poll(uint16_t chip_status, uint8_t level, bool station, bool stereo, bool rds)
+{
+    if (!seek.initialized) {
+        seek.initialized = true;
+        seek.floor = level;
+        seek.last = level;
+        seek.at = frequency;
+        seek_next();
+        return;
+    }
+    if (seek.tuning) {
+        if (chip_status & STATUS_STC) {
+            // Acknowledge the tune-complete flag before taking signal samples.
+            chip_write(REG_CHANNEL, (uint16_t)((seek.at - FM_BROADCAST_FREQ_MIN) << CHANNEL_SHIFT));
+            seek.tuning = false;
+        }
+        return;
+    }
+    if (!seek.settled) {
+        seek.settled = true; // the RSSI and station flags settle after tune-complete
+        return;
+    }
+    if (seek.checking) {
+        seek.samples++;
+        seek.station_samples += station ? 1u : 0u;
+        seek.stereo_samples += stereo ? 1u : 0u;
+        seek.rds_samples += rds ? 1u : 0u;
+        if ((seek.samples >= SEEK_CONFIRM_EARLY) &&
+            ((seek.station_samples >= 7u) || (seek.stereo_samples >= 7u) || (seek.rds_samples != 0))) {
+            seek_finish(seek.best);
+        } else if (seek.samples >= SEEK_CONFIRM_POLLS) {
+            if ((seek.station_samples >= 15u) || (seek.stereo_samples >= 15u) || (seek.rds_samples != 0)) {
+                seek_finish(seek.best);
+            } else {
+                seek.checking = false;
+                seek.best = 0;
+                seek.last = 0;
+                seek_next();
+            }
+        }
+        return;
+    }
+
+    uint8_t rise = (level > seek.floor) ? (uint8_t)(level - seek.floor) : 0;
+    bool has_station = station || stereo;
+    bool candidate = (level >= SEEK_MIN_RSSI) && (rise >= (has_station ? 1u : SEEK_RISE));
+
+    if (level <= seek.floor) {
+        seek.floor = level;
+    } else if (seek.floor < UINT8_MAX) {
+        seek.floor++;
+    }
+    if (candidate && (level > (seek.best ? seek.best_rssi : seek.last))) {
+        seek.best = seek.at;
+        seek.best_rssi = level;
+        seek.clear = rise >= SEEK_CLEAR_RISE;
+        seek.last = level;
+        if (seek.clear) {
+            seek_check_best(false);
+            return;
+        }
+    } else if (seek.best) {
+        seek_check_best(true);
+        return;
+    } else {
+        seek.last = candidate ? level : 0;
+    }
+    seek_next();
+}
+
 void fm_broadcast_seek(bool up)
 {
-    seek_bits = CTRL_SEEK | (up ? CTRL_SEEKUP : 0);
-    chip_write(REG_CTRL, ctrl() | seek_bits); // the chip wraps at the band edges
+    memset(&seek, 0, sizeof(seek));
+    seek.active = true;
+    seek.up = up;
+    seek.start = frequency;
     seeking = true;
-    rds_clear();
 }
 
 void fm_broadcast_get_status(fm_broadcast_status_t *status)
@@ -363,18 +521,24 @@ void fm_broadcast_get_status(fm_broadcast_status_t *status)
     uint16_t chip_status = 0;
     uint16_t rssi = 0;
     bool read = chip_read(REG_STATUS, &chip_status);
-
-    chip_read(REG_RSSI, &rssi);
+    bool rssi_read = chip_read(REG_RSSI, &rssi);
 
     if (seeking) {
-        if (!read) {
+        if (!read || !rssi_read || !seek.active) {
             seeking = false; // no chip: the seek never ends otherwise
+            seek.active = false;
         } else {
-            frequency = FM_BROADCAST_FREQ_MIN + (chip_status & STATUS_CHAN); // follows the seek, kept at its end
-            if (chip_status & STATUS_STC) {
-                chip_write(REG_CTRL, ctrl());
-                seeking = false;
+            bool rds = ((chip_status & STATUS_RDSR) != 0) && ((rssi & RSSI_BLERB) == 0);
+
+            if (chip_status & STATUS_RDSR) {
+                uint16_t ignored;
+
+                for (int i = 0; i < 4; i++) {
+                    chip_read((uint8_t)(REG_RDS_A + i), &ignored); // acknowledge this group before the next poll
+                }
             }
+            seek_poll(chip_status, (uint8_t)(rssi >> RSSI_SHIFT),
+                      (rssi & RSSI_FM_TRUE) != 0, (chip_status & STATUS_ST) != 0, rds);
         }
     }
 

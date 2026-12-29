@@ -59,6 +59,18 @@
 #define GPIO5_FN_MASK 0x00F0
 #define GPIO5_FN      0x0010
 
+// Set-up B's raw TETRA receive path: the FD6818B supplies one mixer branch to the HR_C7000 wide tap. The discriminator
+// path cannot carry the largest TETRA phase steps. These values follow the DM-32 set-up B RF profile.
+#define TETRA_RF_BANDWIDTH  0x43
+#define TETRA_RF_AF         0x47
+#define TETRA_RF_VOLUME     0x48
+#define TETRA_RF_AFC        0x73
+#define TETRA_RF_WIDE_MASK  0x7E20
+#define TETRA_RF_AF_RAW     0x6440
+#define TETRA_RF_VOLUME_RAW 0xB0FF
+#define TETRA_RF_AFC_OFF    0x0010
+#define TETRA_RAW_OFF_HZ    3370u
+
 static const fd68xx_setting_t init_settings[] = {
     {0x00, 0x8000}, {0x00, 0x0000}, {0x37, 0x9D1F}, {0x13, AGC_3}, {0x12, 0x03DB}, {0x11, 0x033A}, {0x10, 0x0318},
     {0x14, 0x0210}, {0x19, 0x1041}, {0x1C, 0x0422}, {0x1D, 0x2AAB}, {0x1E, 0x4C58}, {0x1F, 0x165A}, {0x25, 0x6DBA},
@@ -86,6 +98,9 @@ static const fd68xx_setting_t dmr_settings[] = {
 };
 
 static uint32_t burst_frequency; // the last DMR burst's frequency words (0: none since set_dmr())
+static uint32_t tuned_frequency_hz;
+static bool tetra_raw_active;
+static uint16_t tetra_saved_bandwidth, tetra_saved_af, tetra_saved_volume, tetra_saved_afc;
 
 /* The steps of its own (trx_driver.h) */
 
@@ -152,6 +167,85 @@ static void set_band(uint32_t frequency)
 {
     (void)frequency;
     trx_spi_write(0x40, REG_40);
+}
+
+static void set_frequency(uint32_t frequency)
+{
+    tuned_frequency_hz = frequency;
+    fd68xx_set_frequency(tetra_raw_active && (frequency > TETRA_RAW_OFF_HZ)
+                             ? frequency - TETRA_RAW_OFF_HZ
+                             : frequency);
+}
+
+static void tune(uint32_t frequency)
+{
+    tuned_frequency_hz = frequency;
+    fd68xx_tune(tetra_raw_active && (frequency > TETRA_RAW_OFF_HZ)
+                    ? frequency - TETRA_RAW_OFF_HZ
+                    : frequency);
+}
+
+static bool tetra_raw_supported(void)
+{
+    return true; // this driver is selected only for FD6818 set-up B (chip ID 0x4829)
+}
+
+static bool tetra_wide_capture(bool on)
+{
+    if (!on) {
+        if (!tetra_raw_active) {
+            return true;
+        }
+        tetra_raw_active = false;
+        trx_spi_write(TETRA_RF_AF, tetra_saved_af);
+        trx_spi_write(TETRA_RF_VOLUME, tetra_saved_volume);
+        trx_spi_write(TETRA_RF_BANDWIDTH, tetra_saved_bandwidth);
+        trx_spi_write(TETRA_RF_AFC, tetra_saved_afc);
+        if (tuned_frequency_hz != 0) {
+            fd68xx_tune(tuned_frequency_hz);
+        }
+        if ((trx_spi_read(TETRA_RF_AF) != tetra_saved_af) ||
+            (trx_spi_read(TETRA_RF_VOLUME) != tetra_saved_volume) ||
+            (trx_spi_read(TETRA_RF_BANDWIDTH) != tetra_saved_bandwidth) ||
+            (trx_spi_read(TETRA_RF_AFC) != tetra_saved_afc)) {
+            tetra_raw_active = true; // preserve the state so the shared capture service can retry restoration
+            return false;
+        }
+        return true;
+    }
+
+    uint16_t bandwidth = trx_spi_read(TETRA_RF_BANDWIDTH);
+    uint16_t af = trx_spi_read(TETRA_RF_AF);
+    uint16_t volume = trx_spi_read(TETRA_RF_VOLUME);
+    uint16_t afc = trx_spi_read(TETRA_RF_AFC);
+
+    if ((bandwidth == UINT16_MAX) || (af == UINT16_MAX) || (volume == UINT16_MAX) || (afc == UINT16_MAX) ||
+        (tuned_frequency_hz <= TETRA_RAW_OFF_HZ)) {
+        return false;
+    }
+    bool was_active = tetra_raw_active;
+    if (!was_active) {
+        tetra_saved_bandwidth = bandwidth;
+        tetra_saved_af = af;
+        tetra_saved_volume = volume;
+        tetra_saved_afc = afc;
+    }
+    tetra_raw_active = true;
+    trx_spi_write(TETRA_RF_BANDWIDTH, (uint16_t)(bandwidth | TETRA_RF_WIDE_MASK));
+    trx_spi_write(TETRA_RF_AFC, (uint16_t)(afc | TETRA_RF_AFC_OFF));
+    trx_spi_write(TETRA_RF_VOLUME, TETRA_RF_VOLUME_RAW);
+    trx_spi_write(TETRA_RF_AF, TETRA_RF_AF_RAW);
+    fd68xx_tune(tuned_frequency_hz - TETRA_RAW_OFF_HZ);
+    if ((trx_spi_read(TETRA_RF_BANDWIDTH) != (uint16_t)(bandwidth | TETRA_RF_WIDE_MASK)) ||
+        (trx_spi_read(TETRA_RF_AFC) != (uint16_t)(afc | TETRA_RF_AFC_OFF)) ||
+        (trx_spi_read(TETRA_RF_VOLUME) != TETRA_RF_VOLUME_RAW) ||
+        (trx_spi_read(TETRA_RF_AF) != TETRA_RF_AF_RAW)) {
+        if (!was_active) {
+            (void)tetra_wide_capture(false);
+        }
+        return false;
+    }
+    return true;
 }
 
 // From idle: 0x37, (transmit) 0x52 and the 0x0200 step first
@@ -269,15 +363,17 @@ trx_driver_t trx_fd6818b = {
     .set_volume = fd68xx_set_volume,
     .set_demod = set_demod,
     .set_bandwidth = fd68xx_set_bandwidth,
+    .tetra_wide_capture = tetra_wide_capture,
+    .tetra_raw_supported = tetra_raw_supported,
     .am_gain_reset = fd68xx_am_gain_reset,
     .am_wide = fd68xx_am_wide,
     .am_gain_step = fd68xx_am_gain_step,
 
     .idle = fd68xx_idle,
     .set_band = set_band,
-    .set_frequency = fd68xx_set_frequency,
+    .set_frequency = set_frequency,
     .rx_on = rx_on,
-    .tune = fd68xx_tune, // CONTROL_STEP only from idle (control_on()); tune doesn't go through idle
+    .tune = tune, // CONTROL_STEP only from idle (control_on()); tune doesn't go through idle
     .transmit_prepare = transmit_prepare,
     .tx_on = tx_on,
     .set_mic_gain = set_mic_gain,

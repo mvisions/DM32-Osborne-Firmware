@@ -12,6 +12,12 @@ Online chess uses DMR SMS between two radios. It does not need Internet or a new
 
 The FM station continues playing in the background during the game. Moves and invitations use the selected DMR channel.
 
+## From a channel or the VFO
+
+1. Leave the channel or VFO you want to hear active.
+2. Hold **SK2 + 0** to open the hidden menu; the underlying receiver remains active while browsing.
+3. Open **Menu → Chess** and select **2 Players / Online**.
+
 ## Play
 
 During your turn, use **UP/DOWN/LEFT/RIGHT** to move the cursor. Press **OK** to pick a piece, move to the destination square, then press **OK** again. **SK1** cancels or resets the game.

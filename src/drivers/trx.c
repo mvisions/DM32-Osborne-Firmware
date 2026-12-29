@@ -195,6 +195,11 @@ bool trx_tetra_wide_capture(bool on)
     return drv->tetra_wide_capture(on);
 }
 
+bool trx_tetra_raw_supported(void)
+{
+    return drv && drv_known && drv->tetra_raw_supported && drv->tetra_raw_supported();
+}
+
 /* Frequency, receive, transmit */
 
 // The frequency correction (freq_cal.c): ppb x 2^32 / 10^9, so each word takes one multiplication (the DMR bursts
