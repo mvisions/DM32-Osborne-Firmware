@@ -2,13 +2,17 @@
 
 ## Scope
 
-The first TETRA milestone is receive-only, unencrypted voice in TMO and DMO on the DM-32UV. Transmit and decryption are out of scope. The existing OpenDMR 22.03 features and interface remain the base of this firmware.
+TETRA is receive-only: clear TMO and DMO calls can be decoded on the DM-32UV's FD6818 path. The DM-32 FD6818B set-up B raw path supports DMO, which has been confirmed on a physical set-up B radio; set-up B TMO remains unverified. Transmit and decryption are out of scope.
 
 ## RF input path
 
-OpenDMR 22.03's normal software-receiver path records 256 samples every 32 ms (8 ksample/s) through `afrec`. That stream cannot carry TETRA's 18 ksymbol/s signal. Osborne must use the HR_C7000 wide tap instead: 32 ksample/s is the documented tested rate, delivered as 256-sample blocks every 8 ms. The path is available on the DM-32UV; other radios must report TETRA as unsupported.
+The normal software-receiver path records 256 samples every 32 ms (8 ksample/s) through `afrec`. That stream cannot carry TETRA's 18 ksymbol/s signal. Osborne uses the HR_C7000 wide tap at 32 ksample/s, delivered as 256-sample blocks every 8 ms. The measured FD6818 discriminator path is used on the DM-32UV; the FD6818B set-up B uses a separate raw mixer branch and a one-branch sequence decoder. Other radios remain unsupported.
 
-For the DM-32UV, the 32 ksample/s rate is the actual capture rate. The `36,000` value in M17Forge is only the direct-mode decoder's maximum accepted rate, not the radio's configured rate. The 8 ksample/s value is the old narrow capture path (and also the decoded speech PCM rate), not the TETRA RF capture rate. The raw wide tap is inverted and has a measured response loss; the 16-tap Q14 inverse equalizer in `m17forge_tetra_radio.c` is required. Its output scale is 1200 counts/kHz, so that calibration must not be used without the equalizer.
+For the DM-32UV, the raw wide tap is inverted and has a measured response loss; the 16-tap Q14 inverse equalizer in `m17forge_tetra_radio.c` is required. Its output scale is 1200 counts/kHz, so that calibration must not be used without the equalizer. The `36,000` value in M17Forge is only the direct-mode decoder's maximum accepted rate, not the radio's configured rate. The 8 ksample/s value is the old narrow capture path (and also the decoded speech PCM rate), not the TETRA RF capture rate.
+
+## FD6818B set-up B
+
+Set-up B's discriminator folds TETRA's largest phase steps. During a TETRA session the FD6818B therefore sends one raw mixer branch to the same 32 ksample/s wide capture. The receiver tunes 3370 Hz below the requested carrier, disables AFC while raw capture is active, and uses the measured branch pulse in `src/services/m17forge_tetra_raw.h`. The RF registers and carrier are restored when the capture stops. DMO receive was confirmed on a physical set-up B radio; TMO on set-up B remains unverified.
 
 The wide-tap session temporarily changes the HR_C7000 audio-clock divider and the FD6818 receive filter. It must save the original register values, reject unexpected starting state, and restore every value on normal stop, PTT, failure, or mode change. If a soft restart left the known 32 kHz divider behind, normalize it to the normal 8 kHz divider before starting; continue to reject unknown divider values. Existing DMR, FM, P25, NXDN, M17, YSF and D-STAR paths must be unaffected outside that session.
 
@@ -25,13 +29,15 @@ The register and signal-path facts are documented in [M17Forge's TETRA specifica
 
 ## Licensing and speech tables
 
-The M17Forge `core/tetra` snapshot at commit `3e383b9e04e423e4b1b18edf9c8d66117c0fd8e0` is copied under `src/third_party/m17forge/tetra`; its per-file SPDX notices and `THIRD_PARTY` attribution are preserved. GPL-3.0-or-later and MIT license texts are in `src/third_party/m17forge/LICENSES`. The TETRA table-data redistribution authorization is recorded in `tools/data/THIRD_PARTY.md`; other third-party components retain their own notices and licenses.
+The original M17Forge `core/tetra` snapshot at commit `3e383b9e04e423e4b1b18edf9c8d66117c0fd8e0` is copied under `src/third_party/m17forge/tetra`; the raw-branch IQ receiver and its direct-mode integration are updated from the local M17Forge 26.12.37 source. Per-file SPDX notices and `THIRD_PARTY` attributions are preserved. GPL-3.0-or-later and MIT license texts are in `src/third_party/m17forge/LICENSES`. The TETRA table-data redistribution authorization is recorded in `tools/data/THIRD_PARTY.md`; other third-party components retain their own notices and licenses.
+
+The maintainer confirmed that written permission for redistribution of this combined source tree and firmware has been obtained. All upstream SPDX notices and license texts remain part of the distribution.
 
 The four TETRA ACELP codebook arrays from ETSI EN 300 395-2 are included as data in `tools/data/tetra_codebooks.c`, with source attribution and redistribution authorization confirmed to the maintainer. This is table data only; it does not include OpenDMR's decoder. The normal build reserves an 8,976-byte slot; `tools/tetra_tables.py` packs these arrays into that slot for the TETRA-enabled release image. To reproduce that image from a normal source build:
 
 ```sh
 # Run in MSYS2 Bash from the firmware repository:
-make -C src CROSS=csky-elfabiv2- GITVERSION=2.4.38 BUILD=build-osborne-2.4.38 build-osborne-2.4.38/osborne_tetra.bin
+make -C src CROSS=csky-elfabiv2- GITVERSION=2.5.40 BUILD=build-osborne-2.5.40 build-osborne-2.5.40/osborne_tetra.bin
 ```
 
 ## ETSI synchronization patterns

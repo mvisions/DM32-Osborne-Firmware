@@ -96,7 +96,7 @@ static void receive_samples(int16_t *samples, int count)
                                   TETRA_RX_MAX_DIBITS_PER_HALF);
     for (uint32_t i = 0; i < n; i++) {
         symbol_at_q4[i] -= dropped_samples_q4;
-        dibits[i] = tetra_fm_dibit(phase_steps[i]);
+        dibits[i] = osborne_tetra_fm_dibit(phase_steps[i]);
         confidence_q15[i] = tetra_fm_confidence_q15(phase_steps[i]);
     }
     dibits_seen += n;

@@ -43,7 +43,8 @@
  * Busy already when the radio starts (a squelch always open) is no call: the radio stays.
  *
  * The receiver is services/fm_broadcast.c (drivers/rda5807.c). Its status and RDS are read on the
- * screen's timer: the RDS group comes every 88 ms (read every 20 ms, none lost), the status is enough every 300 ms.
+ * screen's timer: the RDS group comes every 88 ms (read every 20 ms, none lost), the status is enough every 300 ms
+ * except during the weak-station sweep, when each 20 ms sample is used to confirm a candidate.
  */
 
 #include <stdio.h>
@@ -63,6 +64,8 @@
 #include "fm_radio.h"
 #include "radio.h"
 #include "sound.h"
+#include "channel_screen.h"
+#include "vfo_screen.h"
 
 #define POLL_MS          20 // RDS: a group every 88 ms, the chip keeps the last one only
 #define STATUS_EVERY     15 // polls: the status every 300 ms
@@ -263,6 +266,14 @@ bool fm_radio_hook(const ui_event_t *ev)
     bool call = now && !heard; // a squelch always open: no call
     const ui_screen_t *top = ui_top_screen();
 
+    // The secret menu is also available over an ordinary channel or VFO. Pushing a screen does not stop the radio
+    // task, so the selected receiver remains audible while the user browses the menu or opens a non-RF utility.
+    if ((ev->type == UI_EVENT_KEY_PRESS) && (ev->key == UI_KEY_0) &&
+        (ev->modifiers & UI_MODIFIER_SK2) && ((top == &channel_screen) || (top == &vfo_screen))) {
+        ui_push(&list_screen, (void *)&main_menu_secret);
+        return true;
+    }
+
     heard = now;
     if (top == &fm_radio_screen) {
         if (call) {
@@ -287,7 +298,7 @@ static bool handle(const ui_event_t *ev)
     switch (ev->type) {
         case UI_EVENT_TIMER: {
             bool changed = fm_broadcast_poll_rds();
-            if (++polls >= STATUS_EVERY) {
+            if (status.seeking || (++polls >= STATUS_EVERY)) {
                 polls = 0;
                 changed |= update();
             }

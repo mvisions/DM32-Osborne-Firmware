@@ -415,4 +415,3 @@ bool tetra_tables_ok(const tetra_tables_t *t)
 	}
 	return ~c == t->crc;
 }
-

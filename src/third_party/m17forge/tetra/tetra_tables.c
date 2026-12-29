@@ -19,4 +19,3 @@ const tetra_tables_t *tetra_tables_room(void)
 	__asm__("" : "+r"(t));		// nothing about it is known from here on
 	return t;
 }
-

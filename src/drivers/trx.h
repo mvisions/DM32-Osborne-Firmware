@@ -47,6 +47,7 @@ bool trx_rx_inverted(void); // the HR_C7000's RF_MODE receive inversion (bit 15)
 void trx_set_fm(uint8_t rx_volume); // the FM settings; rx_volume: the factory analog receive level (0x48)
 void trx_set_dmr(void);             // the DMR settings (bandwidth: DMR's, 25 kHz's if "wide", until trx_set_fm())
 bool trx_tetra_wide_capture(bool on); // TETRA receive filter; false restores the RF registers saved on entry
+bool trx_tetra_raw_supported(void);   // true when the active transceiver has a calibrated raw TETRA tap
 // The analog demodulator (trx_set_fm() sets FM): AM, or SSB (USB and LSB alike, the tuning picks the sideband).
 // Receive only: AM uses the 12.5 / 25 kHz RF filters; SSB uses the 6.25 kHz filter whatever "wide" says.
 typedef enum {

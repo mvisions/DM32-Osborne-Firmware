@@ -14,6 +14,8 @@
 #include "vocoder.h"
 #include "voice_play.h"
 #include "m17forge_tetra_radio.h"
+#include "m17forge_tetra_raw.h"
+#include "trx.h"
 
 // Distinct from Osborne's experimental services/tetra_rx.c API.
 #define tetra_rx_start m17forge_tetra_rx_start
@@ -126,16 +128,6 @@ m17forge_tetra_mode_override_t m17forge_tetra_radio_mode_override(void)
 bool m17forge_tetra_radio_voice_tables_available(void)
 {
     return voice_tables_available();
-}
-
-static int memory_group_index(const tetra_mem_t *memory, uint32_t ssi)
-{
-    for (uint8_t i = 0; i < memory->n; i++) {
-        if (memory->group[i] == ssi) {
-            return i;
-        }
-    }
-    return -1;
 }
 
 static bool memory_decode_slot(uint8_t slot, tetra_mem_t *memory)
@@ -274,7 +266,8 @@ static void apply_voice_setting(void)
         return;
     }
     if (receiver_voice_bound) {
-        tetra_rx_voice_stop(&receiver);
+        receiver.on_pcm = NULL;
+        receiver.pcm_ctx = NULL;
         receiver_voice_bound = false;
         if (playback_prepared) {
             voice_play_end();
@@ -293,6 +286,10 @@ static void receive_init(void)
     memset(&receiver, 0, sizeof(receiver));
     bool ready = tetra_rx_open(&receiver, TETRA_SAMPLE_RATE_HZ, TETRA_COUNTS_PER_KHZ, tetra_wide_eq_q14,
                                (uint8_t)TETRA_WIDE_EQ_TAPS, tune_frequency, NULL);
+    if (ready && trx_tetra_raw_supported()) {
+        // FD6818 set-up B's discriminator folds TETRA's largest phase steps; its measured raw mixer branch is required.
+        ready = tetra_rx_raw(&receiver, &osborne_tetra_raw);
+    }
     if (ready) {
         if (start_direct) {
             ready = tetra_rx_start_direct(&receiver, start_frequency_hz, now_ms());

@@ -24,39 +24,65 @@ void tetra_scramble(uint8_t *out, unsigned n, uint32_t code)
 	}
 }
 
-// Deinterleaved (8.2.4, factor a), the rate 2/3 puncturing of the 16-state rate 1/4 mother code undone (8.2.3.1) and
-// decoded in one pass, hard decisions
-bool tetra_decode(const uint8_t *coded, unsigned n, uint16_t surv[TETRA_CODE_SURV], uint8_t *out)
+uint16_t tetra_acs(const uint16_t metric[16], uint16_t next[16], const uint8_t *cost, const uint8_t branch[8], unsigned all)
 {
-	// The mother code's four bits for a register (u_k .. u_k-4, u_k on top)
-	static const uint8_t branch[32] = { 0, 15, 10, 5, 6, 9, 12, 3, 13, 2, 7, 8, 11, 4, 1, 14,
-					    15, 0, 5, 10, 9, 6, 3, 12, 2, 13, 8, 7, 4, 11, 14, 1 };
-	static const uint8_t pop2[4] = { 0, 1, 1, 2 };
-	uint16_t metric[16], next[16];
+	unsigned sv = 0;
+
+	for (unsigned s = 0; s < 8; s++) {	// two states lead to both s and s + 8
+		unsigned b = branch[s], c = cost[b], d = cost[b ^ all], p = *metric++, q = *metric++;
+		unsigned m0 = p + c, m1 = q + d;
+
+		if (m1 < m0) {
+			sv |= 1u << s;
+			m0 = m1;
+		}
+		next[s] = (uint16_t)m0;
+		m0 = p + d;
+		m1 = q + c;
+		if (m1 < m0) {
+			sv |= 0x100u << s;
+			m0 = m1;
+		}
+		next[s + 8u] = (uint16_t)m0;
+	}
+	return (uint16_t)sv;
+}
+
+// Deinterleaved (8.2.4, factor a), the rate 2/3 puncturing of the 16-state rate 1/4 mother code undone (8.2.3.1) and
+// decoded in one pass: a bit unlike the code's costs one, and as much more as it is sure
+bool tetra_decode(const uint8_t *coded, const uint8_t *sure, unsigned n, uint16_t surv[TETRA_CODE_SURV], uint8_t *out)
+{
+	// The two of the mother code's four bits that are sent, for the registers (u_k .. u_k-4, u_k on top) 0, 2 .. 14
+	static const uint8_t branch[8] = { 0, 2, 2, 0, 1, 3, 3, 1 };
+	uint16_t metric[2][16];
 	unsigned a = n == 432 ? 103 : n == 216 ? 101 : 11, nbits = n * 2 / 3, at = 0, st = 0;
 	uint16_t crc = 0xFFFF;
 
-	for (unsigned i = 0; i < 16; i++)
-		metric[i] = i ? 0x3FFF : 0;
+	for (unsigned k = 0; k < 16; k++)
+		metric[0][k] = k ? 0x3FFF : 0;
 	for (unsigned k = 0; k < nbits; k++) {
 		// Of each pair of steps, the first sent two of its four bits and the second one
-		unsigned rx, mask = (k & 1u) ? 1u : 3u;
-		uint16_t sv = 0;
+		uint8_t cost[4];		// by the code's two bits
 
-		rx = tetra_get(coded, (a * ++at) % n);
-		if (!(k & 1u))
-			rx |= tetra_get(coded, (a * ++at) % n) << 1;
-		for (unsigned ns = 0; ns < 16; ns++) {
-			unsigned u = (ns >> 3) << 4, p = (ns << 1) & 0xEu;
-			uint16_t m0 = (uint16_t)(metric[p] + pop2[(branch[u | p] ^ rx) & mask]);
-			uint16_t m1 = (uint16_t)(metric[p | 1u] + pop2[(branch[u | p | 1u] ^ rx) & mask]);
+		at += a;
+		if (at >= n)
+			at -= n;
+		cost[0] = cost[2] = tetra_cost(coded, sure, at, 0);
+		cost[1] = cost[3] = tetra_cost(coded, sure, at, 1);
+		if (!(k & 1u)) {
+			uint8_t c0, c1;
 
-			if (m1 < m0)
-				sv |= (uint16_t)(1u << ns);
-			next[ns] = m1 < m0 ? m1 : m0;
+			at += a;
+			if (at >= n)
+				at -= n;
+			c0 = tetra_cost(coded, sure, at, 0);
+			c1 = tetra_cost(coded, sure, at, 1);
+			cost[0] = (uint8_t)(cost[0] + c0);
+			cost[1] = (uint8_t)(cost[1] + c0);
+			cost[2] = (uint8_t)(cost[2] + c1);
+			cost[3] = (uint8_t)(cost[3] + c1);
 		}
-		surv[k] = sv;
-		memcpy(metric, next, sizeof metric);
+		surv[k] = tetra_acs(metric[k & 1u], metric[~k & 1u], cost, branch, 3);
 	}
 	for (unsigned k = nbits; k-- > 0;) {	// the tail leaves the trellis in state 0
 		tetra_put(out, k, st >> 3);
@@ -77,4 +103,3 @@ unsigned tetra_no_fill(const uint8_t *b, unsigned start, unsigned end, bool fill
 		end--;
 	return end > start ? end - 1 : start;
 }
-

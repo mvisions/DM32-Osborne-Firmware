@@ -9,7 +9,7 @@
 
 #define TETRA_MEMS		16u
 #define TETRA_MEM_NAME		12u	// without the terminator
-#define TETRA_MEM_GROUPS	32u	// TETRA_HEARD_MAX
+#define TETRA_MEM_GROUPS	48u	// TETRA_HEARD_MAX
 
 typedef struct {
 	char name[TETRA_MEM_NAME + 1];
@@ -31,4 +31,3 @@ uint8_t tetra_mem_encode(const tetra_mem_t *m, uint8_t out[TETRA_MEM_REC]);
 bool tetra_mem_decode(const uint8_t *b, int len, tetra_mem_t *m);
 
 #endif
-

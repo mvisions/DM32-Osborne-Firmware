@@ -56,4 +56,3 @@ bool tetra_mem_decode(const uint8_t *b, int len, tetra_mem_t *m)
 		m->filter = false;
 	return true;
 }
-

@@ -79,7 +79,7 @@ void tetra_fm_discontinuity(tetra_fm_t *state, uint64_t missing_samples);
 uint32_t tetra_fm_process(tetra_fm_t *state, const int16_t *samples, uint32_t count, uint32_t *phase_steps,
                           uint32_t *symbol_at_q4, uint32_t capacity);
 // EN 300 392-2 table 5.1: returns the mapped dibit (00, 01, 11, 10); use tetra_fm_confidence_q15() for a soft score.
-uint8_t tetra_fm_dibit(uint32_t phase_step_q32);
+uint8_t osborne_tetra_fm_dibit(uint32_t phase_step_q32);
 // Rotate a dibit by 0..3 quadrants of residual differential phase, using the same table as tetra_fm_dibit().
 uint8_t tetra_fm_rotate_dibit(uint8_t dibit, uint8_t phase_rotation);
 // Distance from the nearest π/4-DQPSK decision boundary, Q1.15-like unsigned score: 0 at a boundary, 0x8000 at an

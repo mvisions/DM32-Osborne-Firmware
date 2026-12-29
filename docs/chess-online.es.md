@@ -12,6 +12,12 @@ El ajedrez online usa SMS DMR entre dos radios. No necesita Internet ni una frec
 
 La radio FM permanece sonando de fondo durante la partida. Los movimientos y las invitaciones se envían por el canal DMR seleccionado.
 
+## Desde un canal o el VFO
+
+1. Deja el canal o VFO que quieras escuchar activo.
+2. Mantén **SK2 + 0** para abrir el menú oculto; la recepción subyacente continúa mientras navegas.
+3. Entra en **Menú → Ajedrez** y selecciona **2 Players / Online**.
+
 ## Jugar
 
 Durante tu turno, usa **UP/DOWN/LEFT/RIGHT** para mover el cursor. Pulsa **OK** para elegir una pieza, desplázate a la casilla de destino y pulsa **OK** otra vez. **SK1** cancela o reinicia la partida.

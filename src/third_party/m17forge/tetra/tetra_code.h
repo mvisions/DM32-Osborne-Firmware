@@ -26,13 +26,22 @@ static inline unsigned tetra_pop32(uint32_t x)
 	return (((x + (x >> 4)) & 0x0F0F0F0Fu) * 0x01010101u) >> 24;
 }
 
+// What the coded bit i costs where the code has a v there
+static inline uint8_t tetra_cost(const uint8_t *coded, const uint8_t *sure, uint32_t i, unsigned v)
+{
+	return tetra_get(coded, i) == v ? 0u : (uint8_t)(1u + (sure ? sure[i] : 0u));
+}
+
 uint32_t tetra_val(const uint8_t *p, unsigned pos, unsigned n);
+// One step of a 16-state decoder for a code whose bits all change with the register's first and last bit. cost: by the
+// code's bits, whose complement is ^ all; branch: the bits for the registers 0, 2 .. 14. The survivors, a bit a state
+uint16_t tetra_acs(const uint16_t metric[16], uint16_t next[16], const uint8_t *cost, const uint8_t branch[8], unsigned all);
 // The scrambling sequence for a code: n bits from its start
 void tetra_scramble(uint8_t *out, unsigned n, uint32_t code);
+// How sure each of the coded bits is, 0 to 7, in the same order; NULL: all the same
 // A block of n coded bits, descrambled, to its n * 2 / 3 bits in out; n 120, 216 or 432. False: the CRC is wrong
-bool tetra_decode(const uint8_t *coded, unsigned n, uint16_t surv[TETRA_CODE_SURV], uint8_t *out);
+bool tetra_decode(const uint8_t *coded, const uint8_t *sure, unsigned n, uint16_t surv[TETRA_CODE_SURV], uint8_t *out);
 // A PDU's end without its fill bits (a 1 and zeros)
 unsigned tetra_no_fill(const uint8_t *b, unsigned start, unsigned end, bool fill);
 
 #endif
-

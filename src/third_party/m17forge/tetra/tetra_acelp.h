@@ -48,4 +48,3 @@ void tetra_acelp_reset(tetra_acelp_t *m, const tetra_tables_t *t);
 void tetra_acelp_decode(tetra_acelp_t *m, const uint8_t *frame, bool bad, int16_t pcm[TETRA_PCM_SAMPLES]);
 
 #endif
-
