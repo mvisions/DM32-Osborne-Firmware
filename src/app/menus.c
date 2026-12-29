@@ -508,6 +508,7 @@ const ui_list_t main_menu = {
     .items = main_menu_items_hidden,
     .count = sizeof(main_menu_items_hidden) / sizeof(main_menu_items_hidden[0]),
     .keys = main_menu_keys,
+    .mute_radio_audio = true,
 };
 
 const ui_list_t main_menu_secret = {
@@ -516,6 +517,7 @@ const ui_list_t main_menu_secret = {
     .count = sizeof(main_menu_items) / sizeof(main_menu_items[0]),
     .keys = main_menu_keys,
     .reset_selection = true,
+    .mute_radio_audio = true,
 };
 
 // The quick keys store the menus with the main firmware's numbers (menuSystem.h MENU_SCREENS), as the CPS knows them
