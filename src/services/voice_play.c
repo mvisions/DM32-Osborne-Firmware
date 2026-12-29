@@ -34,10 +34,10 @@
  * frames queued (start frames, start_ms after the call's first: they come with a jitter of the recording's 16 ms
  * quarters), or a beep (voice_play_beep_begin()). Then the speaker on as a beep always turned it on: the audio switch
  * to the baseband and the prompt path, silence for PATH_SETTLE_MS, the amplifier (the voice's with the green LED, a
- * beep's without), silence for AMP_START_MS while it starts. Then one block (16 samples: twice real time) a tick while
- * the FIFO has room: the voice's next 16 samples (silence before they are enough, or when they ran out) plus the
- * beep's; one source alone goes as it is. One block only: the FIFO's full flag comes late, several at once overran it
- * and samples were lost (heard as the voice shaking, as pops; NXDN and M17 both, 2026-11). No source left (the call over
+ * beep's without), silence for AMP_START_MS while it starts. Then one block (16 samples: 2 ms at 8 kHz) at a time
+ * while the FIFO has room: the voice's next samples (silence before they are enough, or when they ran out) plus the
+ * beep's; one source alone goes as it is. A source may request a settling interval after the FIFO reports room: TETRA
+ * uses the measured HR_C7000 delay so a write cannot land at the playback-half edge. No source left (the call over
  * and played out, the beep done): the amplifier off first, AMP_STOP_MS, then the path back. All at once (path and
  * amplifier together) the amplifier caught the switching: a pop at each call's start (2026-11-20).
  *
@@ -57,6 +57,7 @@
 #include "radio_hooks.h"
 #include "voice_play.h"
 #include "settings.h"
+#include "systime.h"
 
 #define PATH_SETTLE_MS 10 // the audio path switched, silence into the FIFO, before the amplifier goes on
 #define AMP_START_MS   10 // the amplifier on before the sound: it plays at once (measured 2026-12-09: a 600 ms
@@ -175,10 +176,13 @@ static volatile uint32_t loops; // the task's rounds (voice_play_stop() waits fo
 static volatile int state;      // OFF ... STOP
 static TickType_t since;
 static bool voice_amp, beep_amp;
+static volatile bool fifo_settling;
+static volatile uint32_t fifo_ready_at;
 
 // the audio switch and the prompt path
 static void path(bool on)
 {
+    fifo_settling = false;
     if (on) {
         radio_beep_path(true);
         modem_beep(true);
@@ -186,6 +190,36 @@ static void path(bool on)
         modem_beep(false);
         radio_beep_path(false);
     }
+}
+
+// The HR_C7000 FIFO's full flag can clear just before its playback half changes. A write in that short edge window
+// can land in the half being played and reorder the stream. Wait after first seeing room, then recheck before writing.
+static bool prompt_fifo_ready(void)
+{
+    uint32_t now = systime_get_us();
+
+    if (modem_beep_fifo_full()) {
+        fifo_settling = false;
+        return false;
+    }
+    if (cfg.fifo_settle_us == 0) {
+        fifo_settling = false;
+        return true;
+    }
+    if (!fifo_settling) {
+        fifo_ready_at = now + cfg.fifo_settle_us;
+        fifo_settling = true;
+        return false;
+    }
+    if ((int32_t)(now - fifo_ready_at) < 0) {
+        return false;
+    }
+    if (modem_beep_fifo_full()) {
+        fifo_settling = false;
+        return false;
+    }
+    fifo_settling = false;
+    return true;
 }
 
 // the amplifier: the voice's (with the LED) and a beep's, either keeps it on
@@ -262,7 +296,7 @@ static bool voice_block(int16_t *x)
 // a block into the FIFO if it has room: silence, or (playing) the voice plus the beep
 static void write_block(bool play)
 {
-    if (modem_beep_fifo_full()) {
+    if (!prompt_fifo_ready()) {
         return;
     }
     int16_t x[BLOCK];
@@ -369,6 +403,7 @@ void voice_play_start(const voice_play_cfg_t *c)
     frame_samples = cfg.frame_samples ? cfg.frame_samples : VOICE_PLAY_SAMPLES;
     pcm_in = pcm_out = 0;
     pcm_pos = 0;
+    fifo_settling = false;
     wanted = false;
     call_on = false;
     have_first = false;
@@ -380,6 +415,7 @@ void voice_play_start(const voice_play_cfg_t *c)
 void voice_play_stop(void)
 {
     enabled = false;
+    fifo_settling = false;
     wanted = false;
     call_on = false;
     have_first = false;

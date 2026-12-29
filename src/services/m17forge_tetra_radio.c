@@ -29,6 +29,7 @@
 #define TETRA_PCM_FRAMES     16u
 #define TETRA_PLAY_START     2u
 #define TETRA_PLAY_START_MS  50u
+#define TETRA_FIFO_SETTLE_US 200u
 #define TETRA_OVERLAY_BSS    __attribute__((section(".aprs_bss"))) // shared receiver overlay (ckcpu.ld)
 #define TETRA_MEMORY_VERSION 1u
 #define TETRA_MEMORY_STORE_BYTES (1u + (TETRA_MEMS * TETRA_MEM_REC))
@@ -73,6 +74,7 @@ static const voice_play_cfg_t play_cfg = {
     .frame_samples = TETRA_PCM_SAMPLES,
     .start = TETRA_PLAY_START,
     .start_ms = TETRA_PLAY_START_MS,
+    .fifo_settle_us = TETRA_FIFO_SETTLE_US,
     .underruns = &play_underruns,
     .writes = &play_writes,
     .agc = true,
