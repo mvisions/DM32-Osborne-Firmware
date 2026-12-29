@@ -40,6 +40,7 @@
 #include "settings.h"
 #include "sound.h"
 #include "list_screen.h"
+#include "radio.h"
 #include "custom_data.h"
 #include "power.h"
 #include "text.h"
@@ -347,8 +348,12 @@ static uint16_t list_id(const ui_list_t *l)
 // Pushed: where the menu was left
 static void enter(void *arg)
 {
+    const ui_list_t *l = arg ? (const ui_list_t *)arg : list();
+
+    if (l && l->mute_radio_audio) {
+        radio_ui_audio_mute(true);
+    }
     if (arg) {
-        const ui_list_t *l = (const ui_list_t *)arg;
         *ui_state() = l->reset_selection ? 0 : ui_list_recall(list_id(l), l->count);
     }
 }
@@ -362,6 +367,9 @@ static void leave(void)
     settings_save_if_changed();
     if (l->leave) {
         l->leave();
+    }
+    if (l->mute_radio_audio && ui_removing()) {
+        radio_ui_audio_mute(false);
     }
 }
 

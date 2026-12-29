@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Copyright (C) 2026 Junqiang Shi, VA3BPF / BG8AM
  *
  * Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
@@ -266,8 +266,8 @@ bool fm_radio_hook(const ui_event_t *ev)
     bool call = now && !heard; // a squelch always open: no call
     const ui_screen_t *top = ui_top_screen();
 
-    // The secret menu is also available over an ordinary channel or VFO. Pushing a screen does not stop the radio
-    // task, so the selected receiver remains audible while the user browses the menu or opens a non-RF utility.
+    // The secret menu is also available over an ordinary channel or VFO. Keep reception running while the main-menu
+    // overlay mutes its speaker output; audio resumes when the menu stack closes.
     if ((ev->type == UI_EVENT_KEY_PRESS) && (ev->key == UI_KEY_0) &&
         (ev->modifiers & UI_MODIFIER_SK2) && ((top == &channel_screen) || (top == &vfo_screen))) {
         ui_push(&list_screen, (void *)&main_menu_secret);

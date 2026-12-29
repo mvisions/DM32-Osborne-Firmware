@@ -43,6 +43,7 @@ typedef struct {
     uint32_t frame_samples;                 // samples a frame, a multiple of 16; 0: VOICE_PLAY_SAMPLES (the decoders')
     uint32_t start;                         // frames queued before the playback starts (the decoder's bursts)
     uint32_t start_ms;                      //   and this long since the call's first frame (the bursts' jitter)
+    uint32_t fifo_settle_us;                // wait after the prompt FIFO reports room; 0 keeps the ordinary path
     volatile uint32_t *underruns;           // counters (or NULL): out of voice while playing (silence played)
     volatile uint32_t *writes;              //   voice blocks written
     void (*tap)(const int16_t *x, int n);   // the voice written (debug taps), or NULL

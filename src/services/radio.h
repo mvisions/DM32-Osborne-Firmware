@@ -132,6 +132,7 @@ radio_request_t radio_data_send(const radio_data_t *burst);
 
 bool radio_has_carrier(void);  // FM: a carrier (the noise squelch open)
 bool radio_audio_heard(void);  // a received signal plays (FM squelch and tone, or DMR audio)
+void radio_ui_audio_mute(bool mute); // menu overlay: mute radio/broadcast audio; UI beeps remain audible
 bool radio_is_receiving(void); // the squelch open or a digital call heard (the screens' green line, S meter)
 #define RADIO_QUIET_MS 3000     // a pause between the overs of a QSO is shorter
 bool radio_channel_busy(void);  // received audio, or on a digital channel any signal (-105 dBm, any CC / TS)

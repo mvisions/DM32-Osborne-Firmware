@@ -222,7 +222,8 @@ static void RAM_CODE audio_amp(bool on)
 {
     taskENTER_CRITICAL();
     rs.audio_needs_amp = on;
-    gpio_output(PIN_AUDIO_AMP, rs.audio_needs_amp || rs.beep_needs_amp || rs.broadcast_needs_amp);
+    gpio_output(PIN_AUDIO_AMP, (!rs.menu_audio_muted && (rs.audio_needs_amp || rs.broadcast_needs_amp)) ||
+                               rs.beep_needs_amp);
     taskEXIT_CRITICAL();
 }
 
@@ -1148,7 +1149,8 @@ void RAM_CODE radio_dmr_audio(bool on)
     uint32_t psr = irq_save();
 
     rs.audio_needs_amp = on;
-    gpio_output(PIN_AUDIO_AMP, rs.audio_needs_amp || rs.beep_needs_amp || rs.broadcast_needs_amp);
+    gpio_output(PIN_AUDIO_AMP, (!rs.menu_audio_muted && (rs.audio_needs_amp || rs.broadcast_needs_amp)) ||
+                               rs.beep_needs_amp);
     irq_restore(psr);
 }
 
@@ -1164,7 +1166,17 @@ void radio_beep_amp(bool on)
 {
     taskENTER_CRITICAL();
     rs.beep_needs_amp = on;
-    gpio_output(PIN_AUDIO_AMP, rs.audio_needs_amp || rs.beep_needs_amp || rs.broadcast_needs_amp);
+    gpio_output(PIN_AUDIO_AMP, (!rs.menu_audio_muted && (rs.audio_needs_amp || rs.broadcast_needs_amp)) ||
+                               rs.beep_needs_amp);
+    taskEXIT_CRITICAL();
+}
+
+void radio_ui_audio_mute(bool mute)
+{
+    taskENTER_CRITICAL();
+    rs.menu_audio_muted = mute;
+    gpio_output(PIN_AUDIO_AMP, (!rs.menu_audio_muted && (rs.audio_needs_amp || rs.broadcast_needs_amp)) ||
+                               rs.beep_needs_amp);
     taskEXIT_CRITICAL();
 }
 
@@ -1195,7 +1207,8 @@ void radio_broadcast_amp(bool on)
     }
     taskENTER_CRITICAL();
     rs.broadcast_needs_amp = on;
-    gpio_output(PIN_AUDIO_AMP, rs.audio_needs_amp || rs.beep_needs_amp || rs.broadcast_needs_amp);
+    gpio_output(PIN_AUDIO_AMP, (!rs.menu_audio_muted && (rs.audio_needs_amp || rs.broadcast_needs_amp)) ||
+                               rs.beep_needs_amp);
     taskEXIT_CRITICAL();
     if (!on && audio_sw_broadcast) {
         vTaskDelay(pdMS_TO_TICKS(BROADCAST_AMP_STOP_MS));
