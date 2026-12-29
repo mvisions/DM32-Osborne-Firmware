@@ -119,6 +119,7 @@ typedef struct {
     volatile bool audio_needs_amp;     // a received signal plays
     volatile bool beep_needs_amp;      // a beep (sound.c)
     volatile bool broadcast_needs_amp; // the FM broadcast receiver (fm_broadcast.c)
+    volatile bool menu_audio_muted;    // the UI menu silences radio audio without stopping reception
 } radio_shared_t;
 
 extern radio_shared_t rs;
