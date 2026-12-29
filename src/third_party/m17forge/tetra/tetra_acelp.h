@@ -2,7 +2,7 @@
 // Copyright (C) 2026 by arancormonk <180709949+arancormonk@users.noreply.github.com> (mbelib-neo, GPL-2.0-or-later)
 // Copyright (c) 2026 M17Forge contributors
 // TETRA full rate speech decoder, ACELP (EN 300 395-2 clause 4): 137 bits to 240 samples at 8 kHz, every 30 ms.
-// Needs ETSI's codebooks, which are not in this repository nor in a built image (docs/spec/tetra.md, "Voice")
+// Attributed ETSI codebooks are packed from tools/data/tetra_codebooks.c by tools/tetra_tables.py.
 #ifndef TETRA_ACELP_H
 #define TETRA_ACELP_H
 
@@ -38,7 +38,7 @@ typedef struct {
 	tetra_sub_t last[4];			// the last good frame's, for a bad one
 } tetra_acelp_t;
 
-// The room an image keeps for them, filled in by tools/tetra_tables.py on the user's computer; as built, empty
+// The image's reserved codebook slot. The TETRA release build fills it with tools/tetra_tables.py before shipping.
 const tetra_tables_t *tetra_tables_room(void);
 // The codebooks are there and whole
 bool tetra_tables_ok(const tetra_tables_t *t);
