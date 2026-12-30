@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2026 Junqiang Shi, VA3BPF / BG8AM
  *
  * Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
