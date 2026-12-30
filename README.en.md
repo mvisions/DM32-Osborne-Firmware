@@ -1,4 +1,4 @@
-# DM32 Osborne Firmware 2.5.42
+# DM32 Osborne Firmware 2.5.43
 
 Firmware source for the Baofeng DM-32/DM-32UV (HR_C7000 / CK803S). This is the firmware repository; the web CPS and language packs are in [Osborne-CPS](https://github.com/mvisions/Osborne-CPS).
 
@@ -29,14 +29,14 @@ MSYS2 `make` and the C-SKY GCC toolchain for CK803S are required. Add the MSYS2 
 
 ```powershell
 cd src
-make CROSS=csky-elfabiv2- OPTIMIZE=-Os GITVERSION=2.5.42 BUILD=build-osborne-2.5.42
+make CROSS=csky-elfabiv2- OPTIMIZE=-Os GITVERSION=2.5.43 BUILD=build-osborne-2.5.43
 ```
 
-The build uses `-Os` to fit the CK803S flash limit; the linker rejects images that exceed the application area. The base output is `src/build-osborne-2.5.42/osborne.bin`. To build the TETRA-voice image, run `make CROSS=csky-elfabiv2- OPTIMIZE=-Os GITVERSION=2.5.42 BUILD=build-osborne-2.5.42 build-osborne-2.5.42/osborne_tetra.bin`; see [docs/tetra.md](docs/tetra.md).
+The build uses `-Os` to fit the CK803S flash limit; the linker rejects images that exceed the application area. The base output is `src/build-osborne-2.5.43/osborne.bin`. To build the TETRA-voice image, run `make CROSS=csky-elfabiv2- OPTIMIZE=-Os GITVERSION=2.5.43 BUILD=build-osborne-2.5.43 build-osborne-2.5.43/osborne_tetra.bin`; see [docs/tetra.md](docs/tetra.md).
 
 ## Release
 
-Version 2.5.42 integrates the OpenDMR 0.13.4 fixes: local beeps are kept off-air, the TOT countdown beep is removed, the repeater-mode timeout starts when voice goes on air, AM receive volume is restored, TETRA TG/TGL filters use the channel group, and satellite APRS messaging is added. It retains the 2.5.40 improvements and the 2.4.39 NOAA/ACARS features. See [RELEASE-NOTES-v2.5.42.md](RELEASE-NOTES-v2.5.42.md) and [VERSION.txt](VERSION.txt).
+Version 2.5.43 adds a configurable distance scale to the Go Home meter while preserving the previous behavior when the scale is unset. It retains the OpenDMR 0.13.4 fixes and 2.5.40 improvements. See [RELEASE-NOTES-v2.5.43.md](RELEASE-NOTES-v2.5.43.md) and [VERSION.txt](VERSION.txt).
 
 For automatic CPS installation, each firmware Release must publish `osbornedmr.bin`, `updater.bin`, `dumper.bin`, and `VERSION.txt` with those exact names. The CPS syncs the latest stable release every hour.
 

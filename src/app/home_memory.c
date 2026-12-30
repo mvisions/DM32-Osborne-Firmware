@@ -54,6 +54,7 @@
 #define HOME_MEMORY_VERSION   1
 #define HOME_REFRESH_MS       1000
 #define HOME_ARRIVED_M        5
+#define HOME_SCALE_MAX_KM     20000
 #define HOME_HEADING_CKN      50 // 0.5 knots: below this, GPS course is too noisy to orient the arrow
 #define HOME_PI               3.14159265358979323846
 #define HOME_EARTH_M          6371000.0
@@ -68,7 +69,7 @@ typedef struct {
 typedef struct {
     uint8_t version;
     uint8_t count;
-    uint8_t reserved[2];
+    uint16_t distance_scale_km; // 0 preserves the original Go Home meter scale; otherwise 100% is this distance
     home_point_t points[HOME_MEMORY_MAX];
 } home_memory_data_t;
 
@@ -98,6 +99,9 @@ static void load_memory(void)
     memory.version = HOME_MEMORY_VERSION;
     if (custom_data_read(CUSTOM_DATA_TYPE_HOME_MEMORY, (uint8_t *)&memory, sizeof(memory)) &&
         (memory.version == HOME_MEMORY_VERSION) && (memory.count <= HOME_MEMORY_MAX)) {
+        if (memory.distance_scale_km > HOME_SCALE_MAX_KM) {
+            memory.distance_scale_km = 0;
+        }
         for (int i = 0; i < memory.count; i++) {
             memory.points[i].name[HOME_MEMORY_NAME_SIZE] = '\0';
         }
@@ -111,7 +115,6 @@ static void load_memory(void)
 static bool save_memory(void)
 {
     memory.version = HOME_MEMORY_VERSION;
-    memset(memory.reserved, 0, sizeof(memory.reserved));
     return custom_data_write(CUSTOM_DATA_TYPE_HOME_MEMORY, (const uint8_t *)&memory, sizeof(memory));
 }
 
@@ -433,19 +436,25 @@ static double distance_and_bearing(int32_t from_lat, int32_t from_lon, int32_t t
     return HOME_EARTH_M * 2.0 * atan2(sqrt(a), sqrt(1.0 - a));
 }
 
-static uint8_t proximity_percent(uint32_t distance)
+static uint8_t distance_percent(uint32_t distance)
 {
-    if (distance <= HOME_ARRIVED_M) return 100;
-    if (distance <= 20) return 90;
-    if (distance <= 100) return 80;
-    if (distance <= 500) return 70;
-    if (distance <= 1000) return 60;
-    if (distance <= 2000) return 50;
-    if (distance <= 5000) return 40;
-    if (distance <= 10000) return 30;
-    if (distance <= 20000) return 20;
-    if (distance <= 50000) return 10;
-    return 0;
+    if (memory.distance_scale_km == 0) {
+        // A zero value is the reserved-field value used by existing radios and keeps their original display.
+        if (distance <= HOME_ARRIVED_M) return 100;
+        if (distance <= 20) return 90;
+        if (distance <= 100) return 80;
+        if (distance <= 500) return 70;
+        if (distance <= 1000) return 60;
+        if (distance <= 2000) return 50;
+        if (distance <= 5000) return 40;
+        if (distance <= 10000) return 30;
+        if (distance <= 20000) return 20;
+        if (distance <= 50000) return 10;
+        return 0;
+    }
+    const uint64_t range_m = (uint64_t)memory.distance_scale_km * 1000U;
+    if ((uint64_t)distance >= range_m) return 100;
+    return (uint8_t)(((uint64_t)distance * 100U + (range_m / 2U)) / range_m);
 }
 
 static void draw_person_icon(int32_t x, int32_t y)
@@ -565,7 +574,7 @@ static void navigation_draw(void)
 
     distance = distance_and_bearing(current.latitude, current.longitude, point->latitude, point->longitude, &bearing);
     metres = (uint32_t)(distance + 0.5);
-    percent = proximity_percent(metres);
+    percent = distance_percent(metres);
     have_heading = current.has_speed && (current.speed_ckn >= HOME_HEADING_CKN);
     gps_screen_draw_sky(cx, cy, radius, true);
 

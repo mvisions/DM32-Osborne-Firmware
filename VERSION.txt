@@ -1,3 +1,3 @@
-Osborne 2.5.42
-Base: Osborne 2.5.40 + OpenDMR 0.13.4 audio, TETRA filter, and satellite APRS-message fixes
+Osborne 2.5.43
+Base: Osborne 2.5.42 + configurable Go Home distance scale
 DM-32 / DM-32UV CK803S
