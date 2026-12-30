@@ -70,22 +70,26 @@
 #define REG_AGC       0x7E
 #define REG_AM_4A     0x4A
 #define AM_4A         0x5450
-#define AM_TARGET     142    // the RSSI register (0x67, 0.5 dB a count) the gain holds a signal at
+#define AM_TARGET     130    // restore AM receiver gain without driving the audio into clipping
 #define AM_HOLD_TICKS 12     // about 300 ms (25 ms ticks) after a cut or near the target before the gain goes up
+#define AM_VOLUME_UP  2      // about +2.9 dB in the FD6818's DAC volume register
+#define VOLUME_MAX    15
 
-// The gains of index 3 for AM, least first, each stage only going down along it (the PGA first, then the mixer, the
-// LNA, the LNA short): the BK4819 manual's dB (REG_10: LNA short 9:8, LNA 7:5, mixer 4:3, PGA 2:0), 0 to -84 dB
+// The gains of index 3 for AM, least first (the PGA first, then the mixer, the LNA, the LNA short): the BK4819 manual's
+// dB (REG_10: LNA short 9:8, LNA 7:5, mixer 4:3, PGA 2:0), 0 to -84 dB
 static const struct {
     uint16_t word;
     uint8_t db; // taken off
 } am_gains[] = {
     {0x0000, 84}, {0x0100, 81}, {0x0200, 76}, {0x0300, 65}, {0x0320, 60}, {0x0340, 55}, {0x0360, 50}, {0x0380, 47},
-    {0x03A0, 45}, {0x03C0, 43}, {0x03E0, 41}, {0x03E8, 39}, {0x03F0, 36}, {0x03F8, 33}, {0x03F9, 27}, {0x03FA, 21},
-    {0x03FB, 15}, {0x03FC, 9},  {0x03FD, 6},  {0x03FE, 3},  {0x03FF, 0},
+    {0x03A0, 45}, {0x03C0, 43}, {0x03E0, 41}, {0x03E8, 39}, {0x03F0, 36}, {0x03F8, 33}, {0x03F1, 30}, {0x03F9, 27},
+    {0x03F2, 24}, {0x03FA, 21}, {0x03F3, 18}, {0x03FB, 15}, {0x03F4, 12}, {0x03FC, 9}, {0x03FD, 6}, {0x03FE, 3},
+    {0x03FF, 0},
 };
 #define AM_GAINS ((int)(sizeof(am_gains) / sizeof(am_gains[0])))
 
 static bool am_on;
+static uint8_t volume; // the factory analog receive level from fd68xx_set_volume()
 static bool am_data; // fd68xx_am_wide(): ACARS, use the 3 kHz audio filter
 static trx_bandwidth_t bandwidth_set = TRX_BANDWIDTH_12_5; // the channel's, back when AM ends
 static uint16_t am_4a_before;
@@ -200,9 +204,15 @@ bool fd68xx_synthesizer_locked(void)
     return (trx_spi_read(REG_FLAGS) & FLAGS_LOCKED) != 0;
 }
 
+static void volume_write(uint8_t level)
+{
+    trx_spi_write(REG_VOLUME, 0x31E0 | (level & 0x0F));
+}
+
 void fd68xx_set_volume(uint8_t rx_volume)
 {
-    trx_spi_write(REG_VOLUME, 0x31E0 | (rx_volume & 0x0F));
+    volume = rx_volume & 0x0F;
+    volume_write(volume);
 }
 
 // AM as the UV-K5 firmwares with the "AM fix" registers (armel/uv-k1-k5v3-firmware-custom PR 15, fagci's hawk5): the
@@ -242,6 +252,8 @@ void fd68xx_set_demod(trx_demod_t new_demod)
         trx_spi_write(REG_AGC, am_agc_before);
     }
     if (am || am_on) {
+        uint8_t am_volume = (uint8_t)(volume + AM_VOLUME_UP);
+        volume_write(am ? ((am_volume > VOLUME_MAX) ? VOLUME_MAX : am_volume) : volume);
         am_on = am;
         am_data = false;
         fd68xx_set_bandwidth(bandwidth_set);
@@ -290,6 +302,7 @@ uint8_t fd68xx_am_gain_step(void)
     int average = (am_gain.before != 0) ? ((now + am_gain.before) / 2) : now;
     int over = (average - AM_TARGET) / 2; // dB, toward 0
     int at = am_gain.at;
+    bool room = (at < (AM_GAINS - 1)) && ((over + am_gains[at].db - am_gains[at + 1].db) < 0);
 
     am_gain.before = (uint16_t)now;
     if (over >= 10) {
@@ -299,10 +312,10 @@ uint8_t fd68xx_am_gain_step(void)
         }
     } else if ((over >= 1) && (at > 0)) {
         at--;
-    } else if ((over < -6) && (am_gain.hold == 0) && (at < (AM_GAINS - 1))) {
+    } else if (room && (am_gain.hold == 0)) {
         at++;
     }
-    if ((at < am_gain.at) || (over >= -6)) {
+    if ((at < am_gain.at) || !room) {
         am_gain.hold = AM_HOLD_TICKS;
     } else if (am_gain.hold > 0) {
         am_gain.hold--;

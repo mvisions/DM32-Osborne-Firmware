@@ -1110,6 +1110,11 @@ bool dmr_soft_transmitting(void)
     return afrx_running(&ops) && afrx_transmitting();
 }
 
+bool dmr_soft_voice_on_air(void)
+{
+    return dmr_soft_transmitting() && (!dmr_soft_tx || !rmo() || downlink_ok());
+}
+
 bool dmr_soft_has_sync(void)
 {
     return afrx_running(&ops) && dm.locked;

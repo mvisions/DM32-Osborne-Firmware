@@ -325,6 +325,24 @@ bool dmr_repeater_failed(void)
     return (HRC7000GetIsWakingState() == WAKING_MODE_FAILED) || dmr_soft_wake_failed;
 }
 
+static bool engine_voice_on_air(void)
+{
+    return (slotState >= DMR_STATE_TX_START_1) && (slotState <= DMR_STATE_TX_END_3_DMO);
+}
+
+bool dmr_repeater_mode(void)
+{
+    return currentRadioDevice->trxDMRModeTx == DMR_MODE_RMO;
+}
+
+bool dmr_voice_on_air(void)
+{
+    if (dmr_soft_running() && dmr_soft_tx) {
+        return dmr_soft_voice_on_air();
+    }
+    return engine_voice_on_air();
+}
+
 // A data transmission (dmr_data.h): in software (dmr_soft.c) while the software receiver runs, else by the engine
 // (12 bursts at most)
 bool dmr_data_send(const dmr_data_tx_t *tx)

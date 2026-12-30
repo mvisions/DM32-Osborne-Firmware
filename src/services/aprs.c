@@ -55,6 +55,7 @@
 #include "hotspot.h"
 #include "tones.h"
 #include "aprs.h"
+#include "aprs_parse.h"
 #include "extra_options.h"
 #include "crc.h"
 #include "util.h"
@@ -145,6 +146,10 @@ static volatile bool send_asked = false;
 static volatile bool ptt_asked = false;
 static volatile bool satellite_asked = false;    // aprs_send_satellite()
 static char satellite_asked_name[APRS_NAME_LENGTH + 1]; // ... its satellite
+static volatile int satellite_message_asked;
+static volatile int satellite_message_index;
+static codeplug_aprs_config_t satellite_message_config;
+static volatile radio_request_t message_request;
 
 /* AX.25 (enqueue...() of aprs.c) */
 
@@ -155,6 +160,15 @@ static struct {
     uint16_t crc;
     bool nrzi;
 } ax25;
+
+// Text-message frames stay in use while the radio task transmits them; keep them separate from a beacon frame.
+static struct {
+    uint8_t buffer[BUFFER_SIZE];
+    uint16_t bit;
+    uint16_t stuffing;
+    uint16_t crc;
+    bool nrzi;
+} message_ax25;
 
 static void put_bit(bool one)
 {
@@ -905,7 +919,12 @@ bool aprs_is_own(const char *call)
     char name[16];
     char own[16];
     int n = 0;
-    uint8_t ssid = aprs.has_config ? aprs.config.sender_ssid : 0;
+    const codeplug_aprs_config_t *config = (satellite_message_asked != 0)
+                                               ? ((satellite_message_index == satellite_message_asked)
+                                                      ? &satellite_message_config
+                                                      : NULL)
+                                               : (aprs.has_config ? &aprs.config : NULL);
+    uint8_t ssid = config ? config->sender_ssid : 0;
 
     codeplug_get_radio_name(name);
     while ((n < 6) && (name[n] != 0) && ((uint8_t)name[n] != 0xFF) && (name[n] != ' ')) {
@@ -927,6 +946,187 @@ int aprs_config_find(const char *name, codeplug_aprs_config_t *config)
         }
     }
     return 0;
+}
+
+/* APRS text messages: a separate AX.25 buffer may remain owned by the radio task while beacons are built. */
+static void message_bit(bool one)
+{
+    if ((message_ax25.bit / 8U) >= BUFFER_SIZE) {
+        return;
+    }
+    if (one) {
+        message_ax25.buffer[message_ax25.bit / 8U] |= (uint8_t)(1U << (message_ax25.bit % 8U));
+    }
+    message_ax25.bit++;
+}
+
+static void message_char(uint8_t data, bool stuffing)
+{
+    message_ax25.crc = crc16_add(&CRC16_AX25, message_ax25.crc, &data, 1);
+    for (int i = 0; i < 8; i++) {
+        bool bit = (data & 0x01);
+
+        if (bit) {
+            message_bit(message_ax25.nrzi);
+            message_ax25.stuffing++;
+            if (stuffing && (message_ax25.stuffing == 5)) {
+                message_ax25.nrzi = !message_ax25.nrzi;
+                message_bit(message_ax25.nrzi);
+                message_ax25.stuffing = 0;
+            }
+        } else {
+            message_ax25.nrzi = !message_ax25.nrzi;
+            message_bit(message_ax25.nrzi);
+            message_ax25.stuffing = 0;
+        }
+        data >>= 1;
+    }
+}
+
+static void message_flags(int count)
+{
+    for (int i = 0; i < count; i++) {
+        message_char(0x7E, false);
+    }
+}
+
+static void message_address(const char *name, size_t max, uint8_t ssid, bool last)
+{
+    size_t length = 0;
+
+    while ((length < max) && (length < 6) && (name[length] != 0) && ((uint8_t)name[length] != 0xFF)) {
+        length++;
+    }
+    for (size_t i = 0; i < length; i++) {
+        message_char((uint8_t)(name[i] << 1), true);
+    }
+    for (size_t i = length; i < 6; i++) {
+        message_char((uint8_t)(' ' << 1), true);
+    }
+    message_char((uint8_t)(((ssid + '0') << 1) + (last ? 1 : 0)), true);
+}
+
+static void message_header(const codeplug_aprs_config_t *config, const char *call)
+{
+    const codeplug_aprs_path_t *paths[2];
+    int count = 0;
+
+    for (int p = 0; p < 2; p++) {
+        if (path_used(&config->paths[p])) {
+            paths[count++] = &config->paths[p];
+        }
+    }
+    for (size_t i = 0; i < strlen(DESTINATION); i++) {
+        message_char((uint8_t)(DESTINATION[i] << 1), true);
+    }
+    message_char((uint8_t)('0' << 1), true);
+    message_address(call, 6, config->sender_ssid, count == 0);
+    for (int p = 0; p < count; p++) {
+        message_address(paths[p]->name, sizeof(paths[p]->name), paths[p]->ssid, p == (count - 1));
+    }
+    message_char(0x03, true);
+    message_char(0xF0, true);
+}
+
+static void message_crc(void)
+{
+    uint16_t crc = message_ax25.crc ^ CRC16_AX25.xor_out;
+
+    message_char((uint8_t)crc, true);
+    message_char((uint8_t)(crc >> 8), true);
+}
+
+static const codeplug_aprs_config_t *message_config(void)
+{
+    if (satellite_message_asked != 0) {
+        return (satellite_message_index == satellite_message_asked) ? &satellite_message_config : NULL;
+    }
+    return aprs.has_config ? &aprs.config : NULL;
+}
+
+bool aprs_message_channel(void)
+{
+    codeplug_channel_t channel;
+    const codeplug_aprs_config_t *config = message_config();
+
+    if (!config || !radio_get_channel(&channel) || (channel.mode != CODEPLUG_MODE_FM)) {
+        return false;
+    }
+    if (config == &satellite_message_config) {
+        return true; // the satellite screen already tunes the Doppler-corrected uplink
+    }
+    uint32_t frequency = aprs_config_frequency(config);
+    return (frequency == 0) || (frequency == channel.rx_freq);
+}
+
+void aprs_message_satellite(int index)
+{
+    satellite_message_asked = index;
+}
+
+int aprs_message_satellite_now(void)
+{
+    return satellite_message_asked;
+}
+
+static void satellite_message_tick(void)
+{
+    int index = satellite_message_asked;
+
+    if (index != satellite_message_index) {
+        satellite_message_index = 0;
+        if ((index != 0) && codeplug_get_aprs_config(index, &satellite_message_config)) {
+            satellite_message_index = index;
+        }
+    }
+}
+
+radio_request_t aprs_send_message(const char *to, const char *text, const char *id)
+{
+    char call[16];
+    size_t length = to ? strlen(to) : 0;
+    const codeplug_aprs_config_t *config = message_config();
+
+    if ((message_request != 0) && (radio_result(message_request) == RADIO_PENDING)) {
+        return 0; // the previous message still owns message_ax25.buffer
+    }
+    if (!config || !aprs_message_channel() || (length == 0) || (length > 9) || !text) {
+        return 0;
+    }
+    codeplug_get_radio_name(call);
+    call[6] = 0;
+    if (!codeplug_name_is_callsign(call)) {
+        return 0;
+    }
+
+    memset(&message_ax25, 0, sizeof(message_ax25));
+    message_flags(32);
+    message_ax25.crc = CRC16_AX25.start;
+    message_header(config, call);
+    message_char(':', true);
+    for (size_t i = 0; i < 9; i++) {
+        message_char((i < length) ? (uint8_t)to[i] : (uint8_t)' ', true);
+    }
+    message_char(':', true);
+    for (size_t i = 0; text[i] && (i < APRS_MESSAGE_TEXT_MAX - 1); i++) {
+        uint8_t c = (uint8_t)text[i];
+        message_char(((c == '|') || (c == '~') || (c == '{') || (c < 0x20)) ? (uint8_t)' ' : c, true);
+    }
+    if (id && id[0]) {
+        message_char('{', true);
+        for (size_t i = 0; id[i]; i++) {
+            message_char((uint8_t)id[i], true);
+        }
+    }
+    message_crc();
+    message_flags(3);
+    radio_request_t request = radio_aprs_send(message_ax25.buffer, message_ax25.bit, (config->flags & 0x01) != 0,
+                                              (config == &satellite_message_config) ? 0
+                                                                                    : aprs_config_frequency(config));
+    if (request != 0) {
+        message_request = request;
+    }
+    return request;
 }
 
 // false: no configuration of that name, no position, or the radio refused (no transmit frequency, busy ...)
@@ -1135,6 +1335,7 @@ static void check(void)
 
 void aprs_tick(void)
 {
+    satellite_message_tick();
     codeplug_channel_t channel;
     uint8_t mode = aprs.s.mode;
 
@@ -1262,7 +1463,9 @@ void aprs_send_satellite(const char *name)
 
 bool aprs_is_sending(void)
 {
-    return aprs.waiting || aprs.dmr_waiting || aprs.ysf_waiting || satellite_asked;
+    bool message_waiting = (message_request != 0) && (radio_result(message_request) == RADIO_PENDING);
+
+    return aprs.waiting || aprs.dmr_waiting || aprs.ysf_waiting || satellite_asked || message_waiting;
 }
 
 void aprs_debug_status(uint32_t *flags, int32_t *lat_e7, int32_t *lon_e7)

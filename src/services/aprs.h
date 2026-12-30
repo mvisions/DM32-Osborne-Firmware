@@ -32,6 +32,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "codeplug.h"
+#include "radio.h"
 
 // APRS position beacons (aprs.c, from the main firmware's functions/aprs.c): the AX.25 UI frame of the channel's APRS
 // configuration (CPS), its position from the GPS or fixed, sent as AFSK by the radio task. The mode is the APRS
@@ -74,6 +75,12 @@ bool aprs_is_own(const char *call);
 // The frequency a configuration's beacons go on (10 Hz), 0: the channel's own
 uint32_t aprs_config_frequency(const codeplug_aprs_config_t *c);
 bool aprs_is_sending(void); // a beacon asked or with the radio task (the satellite screen doesn't retune meanwhile)
+
+// APRS text messages on an FM channel with an active APRS configuration, or through the satellite screen.
+bool aprs_message_channel(void);
+void aprs_message_satellite(int index); // 0: use the channel's APRS configuration
+int aprs_message_satellite_now(void);
+radio_request_t aprs_send_message(const char *to, const char *text, const char *id);
 
 // The cable command line (app/cli.c) reports why a manual beacon was or was not sent. Bits of flags: 0 enabled,
 // 1 the channel has an APRS configuration, 2 a usable position, 3 an LRRP is with the DMR engine, 4 it was queued,

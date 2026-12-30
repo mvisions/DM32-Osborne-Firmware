@@ -61,6 +61,8 @@
 #include "extra_options.h"
 #include "gps_screen.h"
 #include "list_screen.h"
+#include "sms.h"
+#include "sms_screen.h"
 #include "satellite_screen.h"
 #include "radio.h"
 #include "tx_screen.h"
@@ -132,7 +134,8 @@ static entry_t entries[ENTRIES_MAX]; // the list in time order
 static int entry_count;
 static codeplug_channel_t channel;   // the satellite's, tuned on the pass screen
 static bool tuned = false;           // since then the radio is on it (radio_channel()) until the screen is left
-static bool sat_aprs = false;        // an APRS configuration named as the satellite: the APRS receiver on when tuned
+static int sat_aprs = 0;             // an APRS configuration named as the satellite
+static bool was_in_pass;
 static codeplug_aprs_config_t sat_config; // that configuration (read only to find it; not on the UI task's stack)
 static uint8_t sql = SQL_DEFAULT;
 static uint32_t sql_shown_until = 0;
@@ -231,6 +234,15 @@ static int shown_pass(void)
     return (satellite_pass_count(sat) > 0) ? 0 : -1;
 }
 
+// Keep APRS receive enabled under the pass screen and its message screen; only messages use the APRS frequency.
+static void aprs_apply(void)
+{
+    bool on = tuned && (sat_aprs != 0);
+
+    radio_aprs_receive(RADIO_APRS_RX_SATELLITE, on);
+    aprs_message_satellite((on && (freq_kind == SATELLITE_FREQ_APRS)) ? sat_aprs : 0);
+}
+
 static void enter(void *arg)
 {
     int32_t *started = ui_state();
@@ -239,7 +251,7 @@ static void enter(void *arg)
     if (*started == 0) {
         *started = 1;
         tuned = false; // the radio on the home screen's channel until a pass is opened
-        sat_aprs = false;
+        sat_aprs = 0;
         view = VIEW_LIST;
         selected = 0;
         filter_on = (extra_options_sat_elevation() > 0); // the threshold set: on at once, # shows them all (#394)
@@ -261,13 +273,16 @@ static void enter(void *arg)
         }
         ui_timer_start((predicted && !filter_pending) ? REFRESH_MS : PREDICT_MS);
     }
-    radio_aprs_receive(RADIO_APRS_RX_SATELLITE, tuned && sat_aprs); // back on top: as it was
+    aprs_apply(); // back on top: as it was
 }
 
 // Popped or covered: the radio no longer on the satellite's channel
 static void leave(void)
 {
-    radio_aprs_receive(RADIO_APRS_RX_SATELLITE, false);
+    if (ui_removing()) {
+        tuned = false;
+    }
+    aprs_apply();
 }
 
 static bool timer(void)
@@ -284,6 +299,15 @@ static bool timer(void)
     ui_timer_start((predicted && !filter_pending) ? REFRESH_MS : PREDICT_MS);
     if (predicted && (view == VIEW_PASS)) {
         tune(false);
+        int p = shown_pass();
+        const satellite_pass_t *pass = (p >= 0) ? satellite_pass(sat, p) : NULL;
+        uint32_t now = datetime_now();
+        bool in_pass = pass && (now >= pass->aos) && (now <= pass->los);
+
+        if (was_in_pass && !in_pass) {
+            sms_end_retries();
+        }
+        was_in_pass = in_pass;
     }
     if (!predicted) {
         int done = satellite_predicted_count();
@@ -337,7 +361,7 @@ static void tune(bool force)
     channel.sql = sql;
     channel.not_in_codeplug_flag = 0x01;
     tuned = true; // the UI task tunes it after the event (radio_channel())
-    radio_aprs_receive(RADIO_APRS_RX_SATELLITE, sat_aprs);
+    aprs_apply();
 }
 
 static void open_selected(void)
@@ -350,7 +374,8 @@ static void open_selected(void)
     view = VIEW_PASS;
     signal_view = false;
     tuned = false;
-    sat_aprs = aprs_config_find(satellite_name(sat), &sat_config) != 0;
+    sat_aprs = aprs_config_find(satellite_name(sat), &sat_config);
+    was_in_pass = false;
     for (int i = 0; i < SATELLITE_FREQS; i++) { // the first kind this satellite has
         if (satellite_freq(sat, (satellite_freq_kind_t)i)->rx_hz != 0) {
             freq_kind = (satellite_freq_kind_t)i;
@@ -432,6 +457,10 @@ static bool handle(const ui_event_t *ev)
         if (press && (ev->key == UI_KEY_DOWN)) {
             signal_view = !signal_view;
             return true;
+        }
+        if (press && (ev->key == UI_KEY_UP) && tuned && (freq_kind == SATELLITE_FREQ_APRS) && (sat_aprs != 0)) {
+            sms_screen_open();
+            return false;
         }
         int direction = (ev->type == UI_EVENT_ROTARY) ? ev->steps
                         : (step && (ev->key == UI_KEY_RIGHT)) ? 1

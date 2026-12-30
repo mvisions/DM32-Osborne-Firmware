@@ -7,9 +7,12 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "afrx.h"
+#include "codeplug.h"
 #include "custom_data.h"
+#include "dmr_compat.h"
 #include "p25_phy.h"
 #include "radio.h"
+#include "settings.h"
 #include "systime.h"
 #include "vocoder.h"
 #include "voice_play.h"
@@ -32,6 +35,7 @@
 #define TETRA_OVERLAY_BSS    __attribute__((section(".aprs_bss"))) // shared receiver overlay (ckcpu.ld)
 #define TETRA_MEMORY_VERSION 1u
 #define TETRA_MEMORY_STORE_BYTES (1u + (TETRA_MEMS * TETRA_MEM_REC))
+#define TETRA_CHANNEL_GROUPS_MAX (CODEPLUG_RX_GROUP_CONTACTS + 1u) // selected contact plus its RX group list
 
 // Measured inverse for the DM-32UV HR_C7000 wide tap, Q14, newest sample first. It also inverts the discriminator;
 // the resulting scale is 1200 counts/kHz, which is the value used by tetra_tap_open().
@@ -58,6 +62,11 @@ static m17forge_tetra_view_t cached_view TETRA_OVERLAY_BSS;
 static tetra_mem_t memories[TETRA_MEMS] TETRA_OVERLAY_BSS;
 static tetra_mem_t active_memory TETRA_OVERLAY_BSS;
 static uint8_t memory_store[TETRA_MEMORY_STORE_BYTES] TETRA_OVERLAY_BSS;
+static uint32_t channel_groups[TETRA_CHANNEL_GROUPS_MAX] TETRA_OVERLAY_BSS;
+static uint8_t channel_groups_n TETRA_OVERLAY_BSS;
+static uint32_t channel_selected_group TETRA_OVERLAY_BSS;
+static uint8_t filter_mode_applied = UINT8_MAX;
+static uint8_t private_mode_applied = UINT8_MAX;
 static int8_t active_memory_slot = -1;
 static bool memory_dirty;
 static volatile bool tetra_voice_on;
@@ -168,6 +177,35 @@ static void memory_load(uint32_t frequency_hz, bool direct)
         }
     }
     memory_dirty = false;
+
+    memset(channel_groups, 0, sizeof(channel_groups));
+    channel_groups_n = 0;
+    channel_selected_group = 0;
+    codeplug_channel_t channel;
+    if (radio_get_channel(&channel) && (channel.mode == CODEPLUG_MODE_TETRA)) {
+        codeplug_contact_t selected;
+        if (channel.contact && codeplug_get_contact(channel.contact, &selected) &&
+            (selected.call_type == CODEPLUG_CALL_GROUP)) {
+            channel_selected_group = selected.id;
+        }
+        codeplug_rx_group_t rx_group;
+        if (channel.rx_group_list && codeplug_get_rx_group(channel.rx_group_list, &rx_group)) {
+            for (int i = 0; (i < rx_group.contact_count) && (channel_groups_n < TETRA_CHANNEL_GROUPS_MAX); i++) {
+                codeplug_contact_t contact;
+                if (!codeplug_get_contact(rx_group.contacts[i], &contact) ||
+                    (contact.call_type != CODEPLUG_CALL_GROUP) || (contact.id == 0)) {
+                    continue;
+                }
+                bool duplicate = (contact.id == channel_selected_group);
+                for (uint8_t j = 0; !duplicate && (j < channel_groups_n); j++) {
+                    duplicate = (channel_groups[j] == contact.id);
+                }
+                if (!duplicate) {
+                    channel_groups[channel_groups_n++] = contact.id;
+                }
+            }
+        }
+    }
 }
 
 bool m17forge_tetra_radio_save_memory(void)
@@ -193,9 +231,34 @@ static void apply_memory(void)
         tetra_rx_remember(&receiver, active_memory.group[i], false);
         (void)tetra_rx_mark(&receiver, active_memory.group[i], true);
     }
-    tetra_rx_filter(&receiver, active_memory.filter);
-    tetra_rx_private(&receiver, active_memory.private_calls);
-    active_memory.filter = receiver.filter;
+    bool dmr_group_filter = (settings.dmr_destination_filter == DMR_DESTINATION_FILTER_TG) ||
+                            (settings.dmr_destination_filter == DMR_DESTINATION_FILTER_RXG);
+    if (dmr_group_filter) {
+        // Match OpenDMR's DMR filt: TG is the selected channel contact; TGL adds that channel's RX group list.
+        // No selected group means every call, as it does for the DMR filter itself.
+        tetra_rx_filter(&receiver, false);
+        if (channel_selected_group) {
+            uint32_t groups[TETRA_CHANNEL_GROUPS_MAX];
+            uint8_t count = 0;
+            groups[count++] = channel_selected_group;
+            if (settings.dmr_destination_filter == DMR_DESTINATION_FILTER_RXG) {
+                for (uint8_t i = 0; (i < channel_groups_n) && (count < TETRA_CHANNEL_GROUPS_MAX); i++) {
+                    groups[count++] = channel_groups[i];
+                }
+            }
+            tetra_follow_groups(&receiver.follow, groups, count);
+            receiver.filter = true;
+        } else {
+            tetra_follow_groups(&receiver.follow, NULL, 0);
+            receiver.filter = false;
+        }
+    } else {
+        tetra_rx_filter(&receiver, active_memory.filter);
+        active_memory.filter = receiver.filter;
+    }
+    tetra_rx_private(&receiver, active_memory.private_calls || (settings.private_calls != ALLOW_PRIVATE_CALLS_OFF));
+    filter_mode_applied = settings.dmr_destination_filter;
+    private_mode_applied = settings.private_calls;
 }
 
 // M17Forge's trunk follower asks the radio task to retune; the receiver task never touches the RF driver directly.
@@ -317,6 +380,10 @@ static void receive_samples(int16_t *samples, int count)
         return;
     }
     apply_voice_setting();
+    if ((filter_mode_applied != settings.dmr_destination_filter) ||
+        (private_mode_applied != settings.private_calls)) {
+        apply_memory();
+    }
     uint32_t missed_now = halves_missed;
     if (missed_now != missed_halves_seen) {
         if (playback_prepared) {

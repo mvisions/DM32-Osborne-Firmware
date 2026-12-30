@@ -78,7 +78,6 @@
 #define WHAT_FREQ_BASELINE 60 // from WHAT_Y
 #define WARNING_S          10 // the last seconds before the timeout: in the warning colour
 #define TOT_UNIT_S    15 // codeplug tot: 15 s units, 0: none
-#define TOT_BEEP_S    5  // the timeout warning (Timeout beep on): a beep each second of the last TOT_BEEP_S s
 
 #define FLAG4_WIDE 0x02
 #define TONE_BURST_HZ 1750
@@ -87,6 +86,7 @@
 #define SOS_SYMBOLS   9
 #define BEEP_DMR_TX_START 0x01 // settings.beep_options
 #define BEEP_POLL_MS      10
+#define WAKING_POLL_MS    50 // DMR repeater mode: check for the repeater's answer / voice start
 #define LATCH_END_MS      3000 // latched: the timeout / no repeater page closes by itself after this
 
 typedef enum {
@@ -106,6 +106,7 @@ static struct {
     tx_state_t state;
     radio_tx_check_t refused;
     uint32_t start_ms;
+    bool on_air; // repeater mode: the timeout clock starts when the repeater carries voice
     bool no_tg_selected;
     bool latched; // PTT latch: the PTT was released while transmitting; a press (or RED) ends it
 } tx;
@@ -149,7 +150,7 @@ void tx_screen_open(const char *label, const char *title, const codeplug_channel
 
 static uint32_t elapsed_s(void)
 {
-    return (systime_get_ms() - tx.start_ms) / 1000;
+    return tx.on_air ? ((systime_get_ms() - tx.start_ms) / 1000) : 0;
 }
 
 // The DTMF pair of a code 0 - 15 ("0123456789ABCD*#")
@@ -328,6 +329,7 @@ static void enter(void *arg)
     }
     tx.refused = tx.no_tg_selected ? RADIO_TX_NO_TG : radio_tx_check();
     tx.latched = false;
+    tx.on_air = false;
     tx.state = (tx.refused == RADIO_TX_OK) ? TX_STARTING : TX_REFUSED;
     if (tx.state == TX_STARTING) {
         ui_timer_start(0); // after the first draw: start()
@@ -359,10 +361,14 @@ static void start(void)
     } else {
         radio_transmit(true);
     }
-    tx.start_ms = systime_get_ms();
     tx.state = TX_ON;
+    bool repeater = dmr() && dmr_repeater_mode();
+    tx.on_air = !repeater || dmr_voice_on_air();
+    tx.start_ms = tx.on_air ? systime_get_ms() : 0;
     // a sequence: the first digit delay (x 100 ms) first, the preamble
-    ui_timer_start(sequence.sos ? 0 : sequence.length ? (sequence.durations.first_digit_delay * 100U) : 1000);
+    ui_timer_start(!tx.on_air ? WAKING_POLL_MS
+                              : (sequence.sos ? 0 : sequence.length ? (sequence.durations.first_digit_delay * 100U)
+                                                                     : 1000));
 }
 
 // The DTMF pair of a keypad key (low, high); false: not a DTMF key
@@ -462,6 +468,13 @@ static bool handle(const ui_event_t *ev)
     bool end = ptt_up;
     uint32_t tot = tx.channel.tot * TOT_UNIT_S;
 
+    // The global key beep is mixed into the DMR transmit stream. Keep PTT-screen input silent while RF is active.
+    if (radio_is_transmitting() &&
+        (((ev->type == UI_EVENT_KEY_RELEASE) && !ev->long_press) || (ev->type == UI_EVENT_KEY_LONG) ||
+         (ev->type == UI_EVENT_ROTARY))) {
+        ui_key_beep(NULL);
+    }
+
     if (sequence.length) {
         return handle_sequence(ev);
     }
@@ -525,6 +538,17 @@ static bool handle(const ui_event_t *ev)
                     }
                     return true;
                 }
+                if (dmr() && dmr_repeater_mode() && !tx.on_air) {
+                    if (dmr_voice_on_air()) {
+                        tx.on_air = true;
+                        tx.start_ms = systime_get_ms();
+                        ui_timer_start(1000);
+                        return true;
+                    } else {
+                        ui_timer_start(WAKING_POLL_MS);
+                        return false;
+                    }
+                }
                 if ((tot > 0) && (elapsed_s() >= tot)) {
                     stop();
                     tx.state = TX_TIMEOUT;
@@ -533,14 +557,6 @@ static bool handle(const ui_event_t *ev)
                         ui_timer_start(LATCH_END_MS);
                     }
                     return true;
-                }
-                if ((tot > 0) && (settings.tx_timeout_beep_x5_secs > 0)) {
-                    uint32_t remain = tot - elapsed_s();
-
-                    /* the last TOT_BEEP_S seconds: one beep a second (several in a row) */
-                    if ((remain >= 1) && (remain <= TOT_BEEP_S)) {
-                        sound_play(SOUND_TOT_WARN);
-                    }
                 }
                 ui_timer_start(1000 - ((systime_get_ms() - tx.start_ms) % 1000));
                 return true;
@@ -663,7 +679,7 @@ static void draw_timer(void)
 {
     uint32_t tot = tx.channel.tot * TOT_UNIT_S;
     int32_t since = (int32_t)(ui_frame_ms() - tx.start_ms); // the frame's time: the same second in each window
-    uint32_t elapsed = ((tx.state == TX_ON) && (since > 0)) ? ((uint32_t)since / 1000) : 0;
+    uint32_t elapsed = (tx.on_air && (since > 0)) ? ((uint32_t)since / 1000) : 0;
     uint32_t seconds = (tot > 0) ? ((elapsed < tot) ? (tot - elapsed) : 0) : elapsed;
     bool warning = (tot > 0) && (seconds <= WARNING_S);
     int32_t label_y = TIMER_Y + font_roboto44_bold.ascent - font_roboto17.ascent;
@@ -672,7 +688,10 @@ static void draw_timer(void)
     snprintf(buffer, sizeof(buffer), "%lu:%02lu", (unsigned long)(seconds / 60), (unsigned long)(seconds % 60));
     draw_text(WIDGET_SAFE, TIMER_Y, buffer, &font_roboto44_bold, FONT_ALIGN_LEFT,
               warning ? THEME_COLOUR_WARNING : THEME_COLOUR_TEXT);
-    if (tot > 0) {
+    if (!tx.on_air && dmr() && dmr_repeater_mode()) {
+        draw_text(FB_WIDTH - WIDGET_SAFE, label_y, text(TEXT_UI_WAKING_REPEATER), &font_roboto17, FONT_ALIGN_RIGHT,
+                  THEME_COLOUR_TEXT_LABEL);
+    } else if (tot > 0) {
         snprintf(buffer, sizeof(buffer), "%s %lu:%02lu", text(TEXT_UI_TIME_LEFT_OF), (unsigned long)(tot / 60),
                  (unsigned long)(tot % 60));
         draw_text(FB_WIDTH - WIDGET_SAFE, label_y, buffer, &font_roboto17, FONT_ALIGN_RIGHT, THEME_COLOUR_TEXT_LABEL);

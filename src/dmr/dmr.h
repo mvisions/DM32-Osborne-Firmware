@@ -56,6 +56,8 @@ bool dmr_is_transmitting(void); // asked or still ending
 bool dmr_has_sync(void);        // a DMR signal's timeslots found (scan; kept after the signal)
 bool dmr_channel_busy(void);    // a DMR call on the channel now (its timeslots followed)
 bool dmr_repeater_failed(void); // the repeater didn't wake up
+bool dmr_repeater_mode(void);   // TX uses repeater mode (RMO)
+bool dmr_voice_on_air(void);    // the voice has started, not just the repeater wake-up bursts
 void dmr_privacy_detected(void); // the HR_C7000 saw a valid RX privacy indicator
 bool dmr_encrypted_recent(void); // a privacy indicator was seen in the last 300 ms
 

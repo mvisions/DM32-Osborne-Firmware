@@ -49,4 +49,17 @@ typedef struct {
 // false: not an APRS packet of a kind kept (an object, an item, a third-party packet, telemetry ...), or broken
 bool aprs_parse(const uint8_t *frame, int length, aprs_packet_t *out);
 
+// An APRS message, acknowledgement, or rejection (APRS 1.0.1 chapter 14).
+#define APRS_MESSAGE_TEXT_MAX 68 // 67 octets and its NUL
+#define APRS_MESSAGE_ID_MAX   6  // 5 characters and its NUL
+enum { APRS_MESSAGE_TEXT = 0, APRS_MESSAGE_ACK = 1, APRS_MESSAGE_REJ = 2 };
+typedef struct {
+    char from[APRS_CALL_MAX];
+    char to[APRS_CALL_MAX];
+    uint8_t kind;
+    char id[APRS_MESSAGE_ID_MAX];
+    char text[APRS_MESSAGE_TEXT_MAX];
+} aprs_message_t;
+bool aprs_parse_message(const uint8_t *frame, int length, aprs_message_t *out);
+
 #endif
