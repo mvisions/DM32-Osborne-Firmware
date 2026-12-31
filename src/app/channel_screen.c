@@ -95,6 +95,8 @@
 #define FLAG4_RX_ONLY        0x04 // services/radio_internal.h
 #define FLAG1_FORCE_DMO      0x04 // libre_dmr_flag1
 #define SIDE_KEYS            (UI_MODIFIER_SK1 | UI_MODIFIER_SK2)
+#define DMR_ROAM_CHECK_MS    1000
+#define DMR_ROAM_WEAK_DBM    (-108)
 
 // What is shown, for dm32dbg.py
 volatile int channel_screen_zone = 0;
@@ -147,6 +149,15 @@ static struct {
 
 static scan_t scan = {.swallow_key = UI_KEY_COUNT};
 static int scan_cursor; // the regular zone-scan path, unchanged while visiting its priority channel
+static bool roaming_scan;
+static uint16_t roaming_contact;
+static uint8_t roaming_rx_group;
+static bool roaming_timeslot_2;
+static int roaming_origin_position;
+static int roaming_best_position;
+static int roaming_checked;
+static int roaming_total;
+static uint8_t roaming_best_signal;
 
 static int zone_size(void)
 {
@@ -403,6 +414,44 @@ static bool scan_skipped(int at)
     return scan_skipped_has(&scan_skipped_channels, (uint32_t)number);
 }
 
+// In roaming mode, the active zone is the roam list: include only explicitly marked DMR channels with the same
+// talkgroup and timeslot as the channel that started roaming. Sites may use different colour codes.
+static bool roaming_candidate(int at)
+{
+    int number;
+    codeplug_channel_t candidate;
+
+    if (!roaming_scan) {
+        return true;
+    }
+    number = zone_channel(at);
+    if ((number == 0) || !codeplug_get_channel(number, &candidate)) {
+        return false;
+    }
+    return codeplug_channel_dmr_roaming(&candidate) && (candidate.contact == roaming_contact) &&
+           (candidate.rx_group_list == roaming_rx_group) &&
+           (((candidate.flag2 & FLAG2_TIMESLOT_2) != 0) == roaming_timeslot_2);
+}
+
+static int roaming_list_count(const codeplug_channel_t *home)
+{
+    int count = 0;
+    const bool slot_2 = (home->flag2 & FLAG2_TIMESLOT_2) != 0;
+
+    for (int at = 0; at < zone_size(); at++) {
+        codeplug_channel_t candidate;
+        int number = zone_channel(at);
+
+        if ((number != 0) && !scan_skipped(at) && codeplug_get_channel(number, &candidate) &&
+            codeplug_channel_dmr_roaming(&candidate) && (candidate.contact == home->contact) &&
+            (candidate.rx_group_list == home->rx_group_list) &&
+            (((candidate.flag2 & FLAG2_TIMESLOT_2) != 0) == slot_2)) {
+            count++;
+        }
+    }
+    return count;
+}
+
 static int scan_priority_channel(void)
 {
     int size = zone_size();
@@ -414,7 +463,7 @@ static int scan_priority_channel(void)
         if ((number == 0) || (i == position) || !codeplug_get_channel(number, &c)) {
             continue;
         }
-        if (codeplug_channel_priority(&c) && !scan_skipped(i)) {
+        if (codeplug_channel_priority(&c) && roaming_candidate(i) && !scan_skipped(i)) {
             return i;
         }
     }
@@ -440,7 +489,7 @@ static int scan_next(void)
     for (int i = 1; i <= size; i++) {
         int at = (((scan_cursor + (i * scan.direction)) % size) + size) % size;
 
-        if ((at != scan_cursor) && (at != position) && !scan_skipped(at)) {
+        if ((at != scan_cursor) && (at != position) && roaming_candidate(at) && !scan_skipped(at)) {
             scan_cursor = at;
             return at;
         }
@@ -452,7 +501,19 @@ static void scan_begin(int direction)
 {
     int at;
 
-    if (zone_size() < 2) {
+    roaming_scan = has_channel && codeplug_channel_dmr_roaming(&channel);
+    if (roaming_scan) {
+        roaming_contact = channel.contact;
+        roaming_rx_group = channel.rx_group_list;
+        roaming_timeslot_2 = (channel.flag2 & FLAG2_TIMESLOT_2) != 0;
+        roaming_origin_position = position;
+        roaming_best_position = position;
+        roaming_checked = 0;
+        roaming_total = roaming_list_count(&channel);
+        roaming_best_signal = 0;
+    }
+    if ((zone_size() < 2) || (roaming_scan && (roaming_list_count(&channel) < 2))) {
+        roaming_scan = false;
         ui_key_beep(SOUND_ERROR);
         return;
     }
@@ -460,6 +521,7 @@ static void scan_begin(int direction)
     scan_cursor = position;
     at = scan_next();
     if (at < 0) {
+        roaming_scan = false;
         ui_key_beep(SOUND_ERROR);
         return;
     }
@@ -472,6 +534,7 @@ static void scan_begin(int direction)
     /* scan_next() above only checks that there is a channel to scan; begin the path at the tuned channel. */
     scan_cursor = position;
     scan_start(&scan, scan_dwell(), direction);
+    scan.roaming = roaming_scan;
 }
 
 // On the timer while scanning; true: redraw
@@ -479,13 +542,33 @@ static bool scan_step(void)
 {
     bool was_active = scan.active;
     int at;
+    uint16_t samples = 0;
+    uint8_t peak = 0;
 
     if (!scan_tick(&scan, scan_kind())) {
         return was_active && !scan.active; // stopped (stop mode)
     }
+    if (roaming_scan && (channel.mode == CODEPLUG_MODE_DMR)) {
+        peak = radio_scan_peak(&samples);
+        if (samples && dmr_has_sync() && (peak > roaming_best_signal)) {
+            roaming_best_signal = peak;
+            roaming_best_position = position;
+        }
+        if (position != roaming_origin_position) {
+            roaming_checked++;
+        }
+        if (roaming_checked >= (roaming_total - 1)) {
+            position = roaming_best_position;
+            scan_stop(&scan);
+            roaming_scan = false;
+            load(); // commit the selected roam channel as the zone's last-used channel
+            return true;
+        }
+    }
     at = scan_next();
     if (at < 0) {
         scan_stop(&scan);
+        roaming_scan = false;
         return true;
     }
     position = at;
@@ -541,6 +624,10 @@ static void enter(void *arg)
     }
     load(); // the channel may have been written (channel details, VFO --> channel) or the zone changed (zone list)
     scan_on_boot_enter(dual_watch_show()); // dual watch on: shown over this screen, its selected path this channel
+    if (has_channel && !dual_watch_show() && codeplug_channel_dmr_roaming(&channel) &&
+        (roaming_list_count(&channel) > 1)) {
+        ui_timer_start(DMR_ROAM_CHECK_MS);
+    }
 }
 
 void channel_screen_zone_changed(void)
@@ -551,6 +638,7 @@ void channel_screen_zone_changed(void)
 static void leave(void)
 {
     scan_stop(&scan); // a screen over it: the scan ends
+    roaming_scan = false;
 }
 
 static void channel_changed(int new_position)
@@ -561,6 +649,9 @@ static void channel_changed(int new_position)
     }
     reversed = false;
     load();
+    if (has_channel && codeplug_channel_dmr_roaming(&channel) && (roaming_list_count(&channel) > 1)) {
+        ui_timer_start(DMR_ROAM_CHECK_MS);
+    }
 }
 
 // The position of a channel number in the zone; -1: not in it
@@ -1034,7 +1125,17 @@ static bool handle(const ui_event_t *ev)
                 (void)scan_view_changed(&scan);
                 if (scan.active) {
                     ui_timer_start(SCAN_TICK_MS);
+                } else if (has_channel && codeplug_channel_dmr_roaming(&channel) &&
+                           (roaming_list_count(&channel) > 1)) {
+                    ui_timer_start(DMR_ROAM_CHECK_MS);
                 }
+            } else if (has_channel && !dual_watch_show() && codeplug_channel_dmr_roaming(&channel) &&
+                       (roaming_list_count(&channel) > 1)) {
+                if (!radio_is_transmitting() && !radio_channel_busy() &&
+                    (radio_signal_dbm() <= DMR_ROAM_WEAK_DBM)) {
+                    scan_begin(1);
+                }
+                ui_timer_start(scan.active ? SCAN_TICK_MS : DMR_ROAM_CHECK_MS);
             }
             return true;
         }

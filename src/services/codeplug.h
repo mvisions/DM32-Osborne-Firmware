@@ -150,6 +150,11 @@ typedef struct {
 #define CODEPLUG_FLAG3_TETRA_DMO 0x08 /* TETRA direct mode; clear: trunked mode */
 #define CODEPLUG_FLAG3_TETRA_VOICE 0x10 /* TETRA voice decoder enabled on this channel */
 #define CODEPLUG_FLAG4_RX_ONLY   0x04
+#define CODEPLUG_FLAG4_DMR_ROAM  0x08 /* DMR channel is a member of its zone's automatic roaming list */
+static inline bool codeplug_channel_dmr_roaming(const codeplug_channel_t *channel)
+{
+    return (channel->mode == CODEPLUG_MODE_DMR) && (channel->flag4 & CODEPLUG_FLAG4_DMR_ROAM);
+}
 static inline bool codeplug_channel_p25_trunk(const codeplug_channel_t *channel)
 {
     return (channel->mode == CODEPLUG_MODE_P25) && (channel->flag3 & CODEPLUG_FLAG3_P25_TRUNK);

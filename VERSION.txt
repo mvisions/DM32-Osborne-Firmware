@@ -1,3 +1,3 @@
-Osborne 2.5.44
-Base: Osborne 2.5.43 + receive-only 700-900 MHz VFO scan
+Osborne 2.5.45
+Base: Osborne 2.5.44 + automatic DMR roaming over marked zone channels
 DM-32 / DM-32UV CK803S

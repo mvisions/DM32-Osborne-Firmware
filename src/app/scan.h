@@ -55,6 +55,7 @@ typedef enum {
 
 typedef struct {
     bool active;
+    bool roaming; // a DMR roaming scan: ignore Scan Mode=Stop and stay with found calls until signal loss
     uint8_t state;
     int8_t direction; // 1 up, -1 down
     uint8_t swallow_key;

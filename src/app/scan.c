@@ -130,6 +130,7 @@ void scan_moved(scan_t *scan, uint32_t dwell_ms)
 void scan_start(scan_t *scan, uint32_t dwell_ms, int direction)
 {
     scan->active = true;
+    scan->roaming = false;
     scan->direction = (int8_t)((direction < 0) ? -1 : 1);
     scan->swallow_key = UI_KEY_COUNT;
     scan->floor = 0;
@@ -152,6 +153,7 @@ void scan_stop(scan_t *scan)
     if (scan->active) {
         radio_set_scanning(false);
         scan->active = false;
+        scan->roaming = false;
         dual_watch_scan_ended(); // a dual watch paused by it: back
     }
     scan->active = false;
@@ -236,9 +238,10 @@ bool scan_tick(scan_t *scan, scan_kind_t kind)
         }
     }
     if ((scan->state == STATE_SHORT_PAUSED) ||
-        ((scan->state == STATE_PAUSED) && (settings.scan_mode_pause == MODE_HOLD))) {
-        if (radio_audio_heard()) {
-            if (settings.scan_mode_pause == MODE_STOP) {
+        ((scan->state == STATE_PAUSED) && ((settings.scan_mode_pause == MODE_HOLD) || scan->roaming))) {
+        bool signal_present = scan->roaming ? radio_channel_busy() : radio_audio_heard();
+        if (signal_present) {
+            if ((settings.scan_mode_pause == MODE_STOP) && !scan->roaming) {
                 scan_stop(scan);
                 scan->stopped = true; // its card stays: UP / DOWN / the knob scan again
                 return false;
