@@ -528,8 +528,8 @@ static void power_off_save(void)
  * codeplugSetVFO_ChannelData(). flash_write() erases a sector only when its data change.
  */
 
-// RADIO_HARDWARE_FREQUENCY_BANDS (trx.c, not the datasheet ranges): VHF, 220 MHz, UHF, in 10 Hz; and below VHF the
-// aviation band, receive only (the FD6818 tunes there, the front end is not made for it: less sensitive)
+// RX tuning ranges (10 Hz). The 700-900 MHz range uses the existing UHF receive path and is receive-only; its RF
+// sensitivity is not factory-calibrated. TX is allowed only in the explicitly enabled bands below.
 static const struct {
     uint32_t min;
     uint32_t max;
@@ -539,6 +539,7 @@ static const struct {
     {13700000, 18000000, true},
     {20000000, 27997500, true},
     {28000000, 52000000, true},
+    {70000000, 90000000, false},
 };
 
 static int band_index(uint32_t frequency)

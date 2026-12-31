@@ -1,4 +1,4 @@
-# DM32 Osborne Firmware 2.5.43
+# DM32 Osborne Firmware 2.5.44
 
 Código fuente del firmware Osborne para Baofeng DM-32/DM-32UV (HR_C7000 / CK803S). Este repositorio contiene el firmware; el CPS web y sus paquetes de idioma están en [Osborne-CPS](https://github.com/mvisions/Osborne-CPS).
 
@@ -29,14 +29,14 @@ Se necesita MSYS2 con `make` y el toolchain C-SKY GCC para CK803S. En PowerShell
 
 ```powershell
 cd src
-make CROSS=csky-elfabiv2- OPTIMIZE=-Os GITVERSION=2.5.43 BUILD=build-osborne-2.5.43
+make CROSS=csky-elfabiv2- OPTIMIZE=-Os GITVERSION=2.5.44 BUILD=build-osborne-2.5.44
 ```
 
-La compilación usa `-Os` para ajustarse al límite de memoria flash CK803S; el enlazador falla si la imagen supera el área de aplicación. El resultado base es `src/build-osborne-2.5.43/osborne.bin`. Para generar la imagen con voz TETRA, ejecuta `make CROSS=csky-elfabiv2- OPTIMIZE=-Os GITVERSION=2.5.43 BUILD=build-osborne-2.5.43 build-osborne-2.5.43/osborne_tetra.bin`; consulta [docs/tetra.md](docs/tetra.md).
+La compilación usa `-Os` para ajustarse al límite de memoria flash CK803S; el enlazador falla si la imagen supera el área de aplicación. El resultado base es `src/build-osborne-2.5.44/osborne.bin`. Para generar la imagen con voz TETRA, ejecuta `make CROSS=csky-elfabiv2- OPTIMIZE=-Os GITVERSION=2.5.44 BUILD=build-osborne-2.5.44 build-osborne-2.5.44/osborne_tetra.bin`; consulta [docs/tetra.md](docs/tetra.md).
 
 ## Release
 
-La versión 2.5.43 añade una escala configurable de distancia para el medidor de **Ir a casa**, conservando el modo anterior cuando la escala no se configura. También preserva las correcciones OpenDMR 0.13.4 y las mejoras de 2.5.40. Consulta [RELEASE-NOTES-v2.5.43.md](RELEASE-NOTES-v2.5.43.md) y [VERSION.txt](VERSION.txt).
+La versión 2.5.44 añade recepción y escaneo VFO de 700–900 MHz, con transmisión bloqueada en ese rango. La sensibilidad por encima de 520 MHz depende de la antena/frontal RF y no está calibrada de fábrica. Conserva la escala de **Ir a casa** de 2.5.43 y las correcciones OpenDMR 0.13.4. Consulta [RELEASE-NOTES-v2.5.44.md](RELEASE-NOTES-v2.5.44.md) y [VERSION.txt](VERSION.txt).
 
 Para que el CPS instale automáticamente nuevas versiones, cada Release de firmware debe publicar `osbornedmr.bin`, `updater.bin`, `dumper.bin` y `VERSION.txt` con esos nombres exactos. El CPS sincroniza la release estable más reciente cada hora.
 

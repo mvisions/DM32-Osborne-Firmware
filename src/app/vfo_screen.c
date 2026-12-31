@@ -144,7 +144,9 @@ void vfo_screen_step_mode_changed(codeplug_channel_t *v, uint8_t old_mode)
 
 // The bands of the radio (codeplug_frequency_is_valid()), to go from the end of one to the next with the knob
 static const uint32_t band_edges[][2] = {
-    {10800000, 13699750}, {13700000, 18000000}, {20000000, 27997500}, {28000000, 52000000}};
+    {10800000, 13699750}, {13700000, 18000000}, {20000000, 27997500}, {28000000, 52000000},
+    {70000000, 90000000}, // receive-only extension; codeplug_frequency_can_transmit() still refuses Tx
+};
 
 static codeplug_channel_t vfos[2];  // 2 x 64 bytes
 static codeplug_channel_t radio_ch; // the channel for the radio: the VFO with its TG (tx_target_apply())
