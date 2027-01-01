@@ -3,6 +3,11 @@ name: Publish Osborne Firmware 2.6.46
 on:
   push:
     tags: ['v2.6.46']
+    branches: [main]
+    paths: ['.github/workflows/release-2.6.46.yml']
+  workflow_dispatch:
+
+concurrency: publish-firmware-2.6.46
 
 permissions:
   contents: write
@@ -13,6 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: refs/tags/v2.6.46
           persist-credentials: false
       - name: Verify the image bundled with CPS 3.6.46
         run: |
@@ -29,6 +35,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if gh release view v2.6.46 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
           gh release create v2.6.46 osbornedmr.bin tools/debug/updater/updater.bin \
             tools/backup/dumper/dumper.bin package/VERSION.txt --verify-tag --latest \
             --repo "$GITHUB_REPOSITORY" --title 'Osborne Firmware 2.6.46' \
