@@ -83,6 +83,8 @@
 #include "dmr_demod.h"
 #include "dmr_l2.h"
 #include "dmr_soft.h"
+#include "dmr_tier3.h"
+#include "radio.h"
 #include "ambe.h"
 #include "dmr_data.h"
 #include "lrrp.h"
@@ -204,6 +206,9 @@ static uint32_t rx_voice_logged; // voice bursts of the call in the delay log (p
 static void call_end(int ts)
 {
     slot_t *s = &slots[ts];
+    if (dmr_tier3.following && ts == dmr_tier3.traffic_slot) {
+        dmr_tier3.pending = true;
+    }
     s->active = false;
     s->pos = -1;
     if (playing == ts) {
@@ -220,6 +225,11 @@ static void call_lc(int ts, const uint8_t lc[9])
     dmr_lc_t p;
     dmr_lc_parse(lc, &p);
     slot_t *s = &slots[ts];
+    if (dmr_tier3.control && ((lc[0] & 0x80) || (p.flco == DMR_FLCO_UNIT) ||
+        (p.flco == DMR_FLCO_GROUP && !tier3_voice(&p, xTaskGetTickCount())))) {
+        call_end(ts);
+        return;
+    }
     if ((p.flco != DMR_FLCO_GROUP) && (p.flco != DMR_FLCO_UNIT)) {
         if (s->active && (playing == ts) && (p.flco >= 4) && (p.flco <= 8)) {
             dmr_lc_heard(lc, (uint8_t)ts); // a talker alias block, a GPS position
@@ -322,11 +332,32 @@ static void data_packet(int ts, data_rx_t *d)
     }
 }
 
-// a data burst of timeslot ts (its data type dt): a CSBK, a data header, a data block
+static bool tier3_group_allowed(uint32_t group, uint32_t source)
+{
+    if (!dmr_tg_filter(group, source)) {
+        return false;
+    }
+    if (!dmr_tier3.restrict_group) {
+        return true;
+    }
+    for (int index = 0; index < currentRxGroupData.NOT_IN_CODEPLUG_numTGsInGroup; index++) {
+        if (currentRxGroupData.NOT_IN_CODEPLUG_contactsTG[index] == group) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void data_burst(int ts, uint8_t dt, const dmr_burst_t *b)
 {
     data_rx_t *d = &data_rx[ts];
     uint8_t info[12];
+    if (dmr_tier3.control) {
+        if (dt == DMR_DT_CSBK && !dmr_tier3.following && !radio_is_scanning() && dmr_bptc196(b->bits, info)) {
+            tier3_control(info, xTaskGetTickCount(), tier3_group_allowed);
+        }
+        return;
+    }
     if (d->active && ((xTaskGetTickCount() - d->last) > pdMS_TO_TICKS(LOST_TIMEOUT))) {
         d->active = false; // its blocks stopped coming
         dmr_soft_stats.data_lost++;
@@ -384,6 +415,9 @@ static void data_burst(int ts, uint8_t dt, const dmr_burst_t *b)
 
 static bool cc_ok(uint8_t cc)
 {
+    if (dmr_tier3.control) {
+        return cc == dmr_tier3.colour;
+    }
     if ((nonVolatileSettings.dmrCcTsFilter & DMR_CC_FILTER_PATTERN) && (cc != trxGetDMRColourCode())) {
         dmr_soft_stats.other_cc++;
         return false;
@@ -393,6 +427,9 @@ static bool cc_ok(uint8_t cc)
 
 static bool ts_ok(int ts)
 {
+    if (dmr_tier3.control) {
+        return !dmr_tier3.pending && ts == (dmr_tier3.following ? dmr_tier3.traffic_slot : dmr_tier3.control_slot);
+    }
     return !(nonVolatileSettings.dmrCcTsFilter & DMR_TS_FILTER_PATTERN) || (ts == trxGetDMRTimeSlot());
 }
 
@@ -401,7 +438,7 @@ static bool ts_ok(int ts)
 // runs: only this last CRC check is skipped.
 static bool lc_crc_ok(uint8_t lc[12], uint32_t mask)
 {
-    if ((settingsUsbMode != USB_MODE_HOTSPOT) && settingsIsOptionBitSet(BIT_DMR_CRC_IGNORED)) {
+    if (!dmr_tier3.control && (settingsUsbMode != USB_MODE_HOTSPOT) && settingsIsOptionBitSet(BIT_DMR_CRC_IGNORED)) {
         return true;
     }
     return dmr_full_lc_check(lc, mask);
@@ -429,6 +466,12 @@ static void on_burst(void *ctx, const dmr_burst_t *b)
 {
     (void)ctx;
     uint32_t n = burst_n++;
+    if (dmr_tier3.control && !DMR_SYNC_IS_BS(b->sync) && b->sync != DMR_SYNC_NONE) {
+        if (dmr_tier3.following) {
+            slots[dmr_tier3.traffic_slot].pos = -1;
+        }
+        return;
+    }
     // the timeslot
     if (DMR_SYNC_IS_BS(b->sync)) {
         uint8_t at, tc, lcss;
@@ -467,6 +510,13 @@ static void on_burst(void *ctx, const dmr_burst_t *b)
         if (!dmr_slot_type(b->bits, &cc, &dt) || !cc_ok(cc)) {
             return;
         }
+        if (dmr_tier3.control && !dmr_tier3.following && dt != DMR_DT_CSBK) {
+            return;
+        }
+        if (dmr_tier3.following && dt == DMR_DT_PI_HEADER) {
+            call_end(ts);
+            return;
+        }
         if ((dt == DMR_DT_CSBK) || (dt == DMR_DT_DATA_HEADER) || (dt == DMR_DT_RATE_12) || (dt == DMR_DT_RATE_34) ||
             (dt == DMR_DT_RATE_1)) {
             data_burst(ts, dt, b);
@@ -478,10 +528,13 @@ static void on_burst(void *ctx, const dmr_burst_t *b)
         } else if ((dt == DMR_DT_TERMINATOR_LC) && dmr_bptc196(b->bits, lc) &&
                    lc_crc_ok(lc, DMR_MASK_TERMINATOR_LC)) {
             dmr_soft_stats.terminators++;
-            if (s->active) {
+            if (s->active || dmr_tier3.following) {
                 call_end(ts);
             }
         }
+        return;
+    }
+    if (dmr_tier3.control && !dmr_tier3.following) {
         return;
     }
     // a voice burst: A (its SYNC), or the next of the superframe followed
@@ -500,6 +553,12 @@ static void on_burst(void *ctx, const dmr_burst_t *b)
         uint8_t cc, pi, lcss, frag[4], lc[9];
         // a good EMB of the voice's colour code (a random word passes the QR (16,7,6) one time in 4)
         bool good = dmr_emb(b->bits, &cc, &pi, &lcss) && ((s->cc < 0) || (cc == s->cc));
+        if (dmr_tier3.following && (!good || pi || !cc_ok(cc))) {
+            s->pos = -1;
+            dmr_emb_lc_reset(&s->emb);
+            if (good) call_end(ts);
+            return;
+        }
         if (good) {
             dmr_soft_stats.emb_ok++;
             s->bad_emb = 0;
@@ -585,6 +644,9 @@ static void samples(int16_t *x, int n)
 static void poll(void)
 {
     TickType_t now = xTaskGetTickCount();
+    if (dmr_tier3.control) {
+        tier3_tick(now);
+    }
     for (int ts = 0; ts < 2; ts++) {
         uint32_t timeout = (slots[ts].pos < 0) ? LOST_TIMEOUT : CALL_TIMEOUT;
         if (slots[ts].active && ((now - slots[ts].last) >= pdMS_TO_TICKS(timeout))) {
@@ -1017,6 +1079,9 @@ static void data(void)
 
 bool dmr_soft_send_data(const dmr_data_tx_t *tx)
 {
+    if (dmr_tier3.control) {
+        return false;
+    }
     if (data_pending) {
         return false; // the last still going (the radio task sends one at a time)
     }
@@ -1098,6 +1163,9 @@ bool dmr_soft_running(void)
 
 void dmr_soft_ptt(bool on)
 {
+    if (on && dmr_tier3.control) {
+        return;
+    }
     if (on) {
         dmr_soft_wake_failed = false;
         wake_reset = true;

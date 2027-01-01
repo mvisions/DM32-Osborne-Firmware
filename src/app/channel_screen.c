@@ -48,6 +48,7 @@
 #include "settings.h"
 #include "extra_options.h"
 #include "codeplug.h"
+#include "dmr_tier3.h"
 #include "battery.h"
 #include "datetime.h"
 #include "channel_screen.h"
@@ -296,6 +297,12 @@ static void compute_radio_channel(void)
         return;
     }
     memcpy(&radio_ch, &channel, sizeof(radio_ch));
+    if (codeplug_channel_tier3(&channel)) {
+        tx_target_apply(&radio_ch, &target);
+        radio_ch.flag2 = channel.flag2;
+        target.timeslot = (channel.flag2 & 0x40) ? 2 : 1;
+        return;
+    }
     if (reversed) {
         radio_ch.rx_freq = channel.tx_freq;
         radio_ch.tx_freq = channel.rx_freq;
@@ -1263,8 +1270,10 @@ static void draw(void)
         snprintf(name, sizeof(name), "-> %d", direct_channel);
     }
     // 5 decimals as the VFO's (the large ones: the last two small, freq_text.h); "MHz": channel_panel.c
-    snprintf(freq, sizeof(freq), "%lu.%05lu", (unsigned long)(radio_ch.rx_freq / 100000),
-             (unsigned long)(radio_ch.rx_freq % 100000));
+    bool tier3 = codeplug_channel_tier3(&radio_ch);
+    bool traffic = tier3 && dmr_tier3.control == radio_ch.rx_freq && dmr_tier3.following;
+    uint32_t displayed = traffic ? dmr_tier3.traffic : radio_ch.rx_freq;
+    snprintf(freq, sizeof(freq), "%lu.%05lu", (unsigned long)(displayed / 100000), (unsigned long)(displayed % 100000));
     if (codeplug_channel_rx_only(&radio_ch)) {
         snprintf(tx_freq, sizeof(tx_freq), "--");
     } else {
@@ -1289,7 +1298,8 @@ static void draw(void)
     if (channel.mode == CODEPLUG_MODE_DMR) {
         // the timeslot and the colour code in the bottom bar (DMR's bandwidth is always 12.5K): the status bar
         // keeps room for the unread messages, the TG line for a long name
-        snprintf(cc_text, sizeof(cc_text), "TS%d  CC%d", target.timeslot, codeplug_colour_code(&channel));
+        snprintf(cc_text, sizeof(cc_text), "TS%d  CC%d", traffic ? dmr_tier3.traffic_slot + 1 : target.timeslot,
+                 codeplug_colour_code(&channel));
         {
             char tgl_name[48];
             if (tx_target_group_unselected(&channel, tgl_name, sizeof(tgl_name))) {
@@ -1309,7 +1319,7 @@ static void draw(void)
                 }
             }
         }
-        bottom.mode = "DMR";
+        bottom.mode = tier3 ? (traffic ? "T3 RX" : "T3 CC") : "DMR";
         bottom.item2 = NULL;
         bottom.right = cc_text; // right aligned
     } else if (channel.mode == CODEPLUG_MODE_P25) {

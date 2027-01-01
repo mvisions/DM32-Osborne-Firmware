@@ -204,6 +204,7 @@ static void read_signal(void)
 // Receiving: the VOX, the signal, the receive end beep, the power saving
 static void receive_work(void)
 {
+    tier3_follow_apply();
     vox_pass();
     read_signal();
     rx_beep_end_check();

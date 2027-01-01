@@ -17,7 +17,7 @@ READELF := $(CROSS)readelf
 NM      := $(CROSS)nm
 SIZE    := $(CROSS)size
 
-BUILD       ?= build-osborne-2.6.46
+BUILD       ?= build-osborne-2.6.47
 TARGET_NAME := osborne
 TARGET      := $(BUILD)/$(TARGET_NAME)
 
@@ -93,6 +93,7 @@ LDFLAGS := $(CPU) -nostartfiles -Wl,--gc-sections -Wl,--undefined=serial_update_
 # snprintf() and the like linked to newlib's integer-only ones (sniprintf()...), 24 KB smaller: no dtoa, stdio, abort().
 # Aliased at the link, not renamed in the source, so gcc still checks the formats' buffer sizes. A %f would print 'f'
 # and shift the later arguments: check-formats refuses one
+$(BUILD)/services/chess.o: CFLAGS += -Dsscanf=siscanf
 LDFLAGS += -Wl,-u,sniprintf,-u,vsniprintf,-u,siprintf \
            -Wl,--defsym=snprintf=sniprintf,--defsym=vsnprintf=vsniprintf,--defsym=sprintf=siprintf
 LIBS    := -lm -lc -lgcc
@@ -193,7 +194,7 @@ $(BUILD)/%.o: %.S
 
 # This source tree is nested in the user's parent workspace, so don't report that unrelated repository's commit as
 # Osborne's revision. Override GITVERSION for a separately tagged Osborne build.
-GITVERSION ?= 2.6.46
+GITVERSION ?= 2.6.47
 # The firmware information also shows the build time. cable_link.c embeds the same version for the CPS; rebuild both.
 $(BUILD)/app/firmware_info.o $(BUILD)/app/cli.o $(BUILD)/services/cable_link.o $(BUILD)/services/debug_log.o: CFLAGS += $(if $(GITVERSION),-DGITVERSION=$(GITVERSION))
 $(BUILD)/app/firmware_info.o $(BUILD)/app/cli.o $(BUILD)/services/cable_link.o $(BUILD)/services/debug_log.o: FORCE

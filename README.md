@@ -1,6 +1,10 @@
-# DM32 Osborne Firmware 2.6.46
+# DM32 Osborne Firmware 2.6.47
 
 Código fuente del firmware Osborne para Baofeng DM-32/DM-32UV (HR_C7000 / CK803S). Este repositorio contiene el firmware; el CPS web y sus paquetes de idioma están en [Osborne-CPS](https://github.com/mvisions/Osborne-CPS).
+
+## DMR Tier III · recepción experimental
+
+En Osborne CPS 3.6.48, configura un canal DMR desde **DMR Tier III** con los parámetros del canal de control (TSCC). Solo se admiten planes lineales y voz de grupo sin cifrar. En la radio, selecciona la memoria sin escanear: `T3 CC` indica el canal de control y `T3 RX` la portadora de tráfico. No es roaming ni ofrece registro o transmisión en la red. No se activa en las memorias DMR convencionales.
 
 ## TETRA
 
@@ -33,14 +37,14 @@ Se necesita MSYS2 con `make` y el toolchain C-SKY GCC para CK803S. En PowerShell
 
 ```powershell
 cd src
-make CROSS=csky-elfabiv2- OPTIMIZE=-Os GITVERSION=2.6.46 BUILD=build-osborne-2.6.46
+make CROSS=csky-elfabiv2- OPTIMIZE=-Os GITVERSION=2.6.47 BUILD=build-osborne-2.6.47
 ```
 
-La compilación usa `-Os` para ajustarse al límite de memoria flash CK803S; el enlazador falla si la imagen supera el área de aplicación. El resultado base es `src/build-osborne-2.6.46/osborne.bin`. Para generar la imagen con voz TETRA, ejecuta `make tetra-image`; consulta [docs/tetra.md](docs/tetra.md).
+La compilación usa `-Os` para ajustarse al límite de memoria flash CK803S; el enlazador falla si la imagen supera el área de aplicación. El resultado base es `src/build-osborne-2.6.47/osborne.bin`. Para generar la imagen con voz TETRA, ejecuta `make tetra-image`; consulta [docs/tetra.md](docs/tetra.md).
 
 ## Release
 
-La versión 2.6.46 incorpora los perfiles regionales de ACARS y NOAA de Osborne CPS 3.6.46. No cambia el roaming DMR ni la recepción de 700–900 MHz. Consulta [las notas de versión](RELEASE-NOTES-v2.6.46.md) y [VERSION.txt](VERSION.txt).
+La versión 2.6.47 añade recepción experimental DMR Tier III y conserva los perfiles ACARS y NOAA. Consulta [las notas de versión](RELEASE-NOTES-v2.6.47.md) y [VERSION.txt](VERSION.txt).
 
 Para que el CPS instale automáticamente nuevas versiones, cada Release de firmware debe publicar `osbornedmr.bin`, `updater.bin`, `dumper.bin` y `VERSION.txt` con esos nombres exactos. El CPS sincroniza la release estable más reciente cada hora.
 

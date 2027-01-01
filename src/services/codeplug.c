@@ -486,6 +486,9 @@ static void channel_from_codeplug(codeplug_channel_t *channel)
 static void channel_to_codeplug(const codeplug_channel_t *channel, codeplug_channel_t *stored)
 {
     memcpy(stored, channel, CHANNEL_SIZE);
+    if (codeplug_channel_tier3(channel)) {
+        stored->flag4 = (stored->flag4 & ~(CODEPLUG_FLAG4_DMR_ROAM | 0x40)) | CODEPLUG_FLAG4_RX_ONLY;
+    }
     stored->mode = (codeplug_mode_is_digital(channel->mode) ? 1 : 0);
     stored->opendmr_mode = (channel->mode == CODEPLUG_MODE_P25)    ? OPENDMR_MODE_P25
                            : (channel->mode == CODEPLUG_MODE_NXDN) ? OPENDMR_MODE_NXDN

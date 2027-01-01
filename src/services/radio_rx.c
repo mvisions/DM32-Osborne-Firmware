@@ -64,6 +64,7 @@
 #include "alarm_tone.h"
 #include "tones.h"
 #include "dmr_soft.h"
+#include "dmr_tier3.h"
 #include "ssb_radio.h"
 #include "radio_internal.h"
 
@@ -508,6 +509,27 @@ static bool only_retuned(const codeplug_channel_t *next)
     return memcmp(&moved, next, sizeof(moved)) == 0;
 }
 
+void tier3_follow_apply(void)
+{
+    if (!rs.dmrs_running || !dmr_tier3.control || rs.is_transmitting || rs.has_new_channel ||
+        (!dmr_tier3.pending && !(rs.is_scanning && dmr_tier3.following))) {
+        return;
+    }
+    dmr_soft_stop();
+    if (rs.has_new_channel) {
+        return;
+    }
+    rs.channel.rx_freq = tier3_switch(rs.is_scanning, xTaskGetTickCount());
+    receive_on();
+    dmr_soft_start();
+    if (!dmr_soft_running() && dmr_tier3.following) {
+        rs.channel.rx_freq = tier3_switch(true, xTaskGetTickCount());
+        receive_on();
+        dmr_soft_start();
+    }
+    post_signal();
+}
+
 void p25_follow_apply(void)
 {
     uint32_t frequency;
@@ -639,6 +661,7 @@ void tune_channel(const codeplug_channel_t *next, bool valid)
     }
     if (rs.dmrs_running) {
         dmr_soft_stop();
+        tier3_init(NULL);
         rs.dmrs_running = false;
     }
     if (rs.ssbs_running) {
@@ -761,6 +784,7 @@ void tune_channel(const codeplug_channel_t *next, bool valid)
         }
         // DMR: received in software the same way (dmr_soft.c); the engine stands aside but transmits
         if ((rs.channel.mode == CODEPLUG_MODE_DMR) && dmr_soft_wanted()) {
+            tier3_init(&rs.channel);
             dmr_soft_start();
             rs.dmrs_running = true;
         }

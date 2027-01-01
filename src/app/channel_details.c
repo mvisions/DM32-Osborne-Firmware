@@ -408,7 +408,7 @@ static void change(int item, int direction, bool fast, uint8_t modifiers)
             step_value(&edit->tot, direction, 0, TOT_MAX);
             break;
         case ITEM_RX_ONLY:
-            set_bit(&edit->flag4, FLAG4_RX_ONLY, on);
+            set_bit(&edit->flag4, FLAG4_RX_ONLY, on || codeplug_channel_tier3(edit));
             break;
         case ITEM_P25_TRUNK: // a P25 control channel (codeplug_channel_p25_trunk())
             if (is_p25()) {
@@ -724,7 +724,7 @@ static void format_item(int item, char *label, size_t label_size, char *out, siz
             }
             break;
         case ITEM_RX_ONLY:
-            snprintf(out, size, "%s", on_off(edit->flag4 & FLAG4_RX_ONLY));
+            snprintf(out, size, "%s", on_off((edit->flag4 & FLAG4_RX_ONLY) || codeplug_channel_tier3(edit)));
             break;
         case ITEM_P25_TRUNK:
             snprintf(out, size, "%s", is_p25() ? on_off(codeplug_channel_p25_trunk(edit)) : na);

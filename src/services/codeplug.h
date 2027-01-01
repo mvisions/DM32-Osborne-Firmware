@@ -150,10 +150,19 @@ typedef struct {
 #define CODEPLUG_FLAG3_TETRA_DMO 0x08 /* TETRA direct mode; clear: trunked mode */
 #define CODEPLUG_FLAG3_TETRA_VOICE 0x10 /* TETRA voice decoder enabled on this channel */
 #define CODEPLUG_FLAG4_RX_ONLY   0x04
+#define CODEPLUG_FLAG3_DMR_TIER3 0x20
+#define CODEPLUG_DMR_TIER3_TAG   0x35
+static inline bool codeplug_channel_tier3(const codeplug_channel_t *channel)
+{
+    return channel->mode == CODEPLUG_MODE_DMR && !(channel->not_in_codeplug_flag & 1) &&
+           channel->unused2 == CODEPLUG_DMR_TIER3_TAG &&
+           (channel->flag3 & CODEPLUG_FLAG3_DMR_TIER3);
+}
 #define CODEPLUG_FLAG4_DMR_ROAM  0x08 /* DMR channel is a member of its zone's automatic roaming list */
 static inline bool codeplug_channel_dmr_roaming(const codeplug_channel_t *channel)
 {
-    return (channel->mode == CODEPLUG_MODE_DMR) && (channel->flag4 & CODEPLUG_FLAG4_DMR_ROAM);
+    return (channel->mode == CODEPLUG_MODE_DMR) && (channel->flag4 & CODEPLUG_FLAG4_DMR_ROAM) &&
+           !codeplug_channel_tier3(channel);
 }
 static inline bool codeplug_channel_p25_trunk(const codeplug_channel_t *channel)
 {
@@ -207,8 +216,8 @@ static inline void codeplug_set_channel_priority(codeplug_channel_t *channel, bo
 // Never transmits: RX-only flag, TETRA, a P25 control channel, or NXDN96 (received only: nxdn_radio.c sends NXDN48)
 static inline bool codeplug_channel_rx_only(const codeplug_channel_t *channel)
 {
-    return (channel->flag4 & CODEPLUG_FLAG4_RX_ONLY) || codeplug_channel_p25_trunk(channel) ||
-           codeplug_channel_nxdn96(channel) || (channel->mode == CODEPLUG_MODE_TETRA);
+    return (channel->flag4 & CODEPLUG_FLAG4_RX_ONLY) || codeplug_channel_tier3(channel) ||
+           codeplug_channel_p25_trunk(channel) || codeplug_channel_nxdn96(channel) || (channel->mode == CODEPLUG_MODE_TETRA);
 }
 static inline uint16_t codeplug_p25_nac(const codeplug_channel_t *channel)
 {
