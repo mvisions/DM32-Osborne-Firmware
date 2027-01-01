@@ -669,4 +669,5 @@ const char *const text_en[TEXT_COUNT] = {
     [TEXT_WX_RMT] = "Required Monthly Test",
     [TEXT_WX_RWT] = "Required Weekly Test",
     [TEXT_WX_DMO] = "Practice / Demo",
+    [TEXT_NOAA] = "NOAA",
 };

@@ -64,6 +64,7 @@
 #include "sms.h"
 #include "sms_screen.h"
 #include "satellite_screen.h"
+#include "weather_screen.h"
 #include "radio.h"
 #include "tx_screen.h"
 #include "aprs.h"
@@ -175,7 +176,9 @@ static void build_entries(void)
     entry_count = 0;
     int threshold = extra_options_sat_elevation();
 
-    for (int s = 0; s < satellite_count(); s++) {
+    int only = (int)(uintptr_t)ui_arg();
+    int limit = only ? only : satellite_count();
+    for (int s = only ? only - 1 : 0; s < limit; s++) {
         for (int p = 0; p < satellite_pass_count(s); p++) {
             const satellite_pass_t *pass = satellite_pass(s, p);
 
@@ -247,7 +250,6 @@ static void enter(void *arg)
 {
     int32_t *started = ui_state();
 
-    (void)arg;
     if (*started == 0) {
         *started = 1;
         tuned = false; // the radio on the home screen's channel until a pass is opened
@@ -261,7 +263,7 @@ static void enter(void *arg)
         has_location = satellite_set_observer_from_settings();
         predicted = false;
         predicted_shown = 0;
-        if (has_clock && has_location && (satellite_load() > 0)) {
+        if (has_clock && has_location && (arg || (satellite_load() > 0))) {
             satellite_predict_start(datetime_now());
             predicted = satellite_predict_step(datetime_now(), 0); // kept from the last visit: the list at once
             predicted_shown = satellite_predicted_count();
@@ -334,6 +336,9 @@ static void tune(bool force)
     uint32_t rx;
     uint32_t tx;
 
+    if (ui_arg()) {
+        return;
+    }
     satellite_look(sat, datetime_now(), &look);
     rx = look.rx_hz[freq_kind] / 10;
     tx = look.tx_hz[freq_kind] / 10;
@@ -454,6 +459,9 @@ static bool handle(const ui_event_t *ev)
         return true;
     }
     if (view == VIEW_PASS) {
+        if (ui_arg()) {
+            return false;
+        }
         if (press && (ev->key == UI_KEY_DOWN)) {
             signal_view = !signal_view;
             return true;
@@ -738,7 +746,8 @@ static void draw_pass(void)
     char d[16];
     int32_t cx = WIDGET_SAFE;
 
-    draw_status("SAT", kind_name, in_pass);
+    bool noaa = ui_arg() != NULL;
+    draw_status("SAT", noaa ? "NOAA" : kind_name, in_pass && !noaa);
 
     // The header line: the name, the time left in the pass or the time to it (in the pass no tag of its own: the time
     // left says it, #348)
@@ -799,6 +808,10 @@ static void draw_pass(void)
             draw_look_value(148, TEXT_MAXIMUM, buffer);
         }
 
+        if (noaa) {
+            bars_draw_keys(NULL, text(TEXT_UI_BACK));
+            return;
+        }
         // The downlink's signal beside them, the S meter's scale upright: the antenna turned to its best
         s_meter_set_signal(&meter, frame_signal_dbm());
         s_meter_draw_column(SIGNAL_X, SIGNAL_Y, SIGNAL_W, SIGNAL_H, &meter);
@@ -884,4 +897,56 @@ const ui_screen_t satellite_screen = {
     .handle = handle,
     .draw = draw,
     .channel = radio_channel,
+};
+
+static uint8_t noaa_ids[SATELLITE_MAX];
+static int noaa_count;
+
+static int region_count(void)
+{
+    return (sizeof(weather_regions) / sizeof(weather_regions[0])) - 1;
+}
+
+static void region_name(int index, char *buffer, size_t size)
+{
+    snprintf(buffer, size, "%s", weather_regions[index + 1] + 3);
+}
+
+static int noaa_total(void)
+{
+    return noaa_count;
+}
+
+static void noaa_name(int index, char *buffer, size_t size)
+{
+    snprintf(buffer, size, "%s", satellite_name(noaa_ids[index]));
+}
+
+static void noaa_pick(int index)
+{
+    ui_push(&satellite_screen, (void *)(uintptr_t)(noaa_ids[index] + 1));
+}
+
+static void region_pick(int index)
+{
+    static const ui_pick_list_t list = {
+        .title = TEXT_NOAA, .icon = ICONS_SATELLITE, .count = noaa_total, .name = noaa_name, .pick = noaa_pick,
+    };
+    int total = satellite_load();
+
+    int found = 0;
+    const char *region = weather_regions[index + 1] + 3;
+    for (int slot = 0; slot < total; slot++) {
+        const char *name = satellite_name(slot);
+        if (!memcmp(name, "NOAA2", 5) && ((name[5] == '0') || (name[5] == '1')) &&
+            !strcmp(name + 6, region)) {
+            noaa_ids[found++] = slot;
+        }
+    }
+    noaa_count = found;
+    ui_push(&pick_list_screen, (void *)&list);
+}
+
+const ui_pick_list_t noaa_regions = {
+    .title = TEXT_NOAA, .icon = ICONS_LOCATION, .count = region_count, .name = region_name, .pick = region_pick,
 };

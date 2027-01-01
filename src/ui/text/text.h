@@ -673,6 +673,7 @@ typedef enum {
     TEXT_WX_RMT,
     TEXT_WX_RWT,
     TEXT_WX_DMO,
+    TEXT_NOAA,
     TEXT_COUNT
 } text_id_t;
 

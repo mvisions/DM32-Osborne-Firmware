@@ -1,0 +1,35 @@
+name: Publish Osborne Firmware 2.6.46
+
+on:
+  push:
+    tags: ['v2.6.46']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the image bundled with CPS 3.6.46
+        run: |
+          set -euo pipefail
+          test "$(head -1 VERSION.txt)" = 'Osborne 2.6.46'
+          curl -fsSL --retry 4 --retry-all-errors -o osbornedmr.bin \
+            https://raw.githubusercontent.com/mvisions/Osborne-CPS/c2aaaff32d15e2a999f7ac936e4465336f88fa58/releases/Osborne-3.6.46/rtu/osbornedmr.bin
+          echo 'fd0e83c68cf3924902f4550702cd5cb23b7bc771838dd768df4d5127b93cfe3b  osbornedmr.bin' | sha256sum --check
+          grep -aqF 'DM32-SERIAL-UPDATE-LOADER-1' osbornedmr.bin
+          grep -aqF '2.6.46' osbornedmr.bin
+          mkdir package
+          head -1 VERSION.txt > package/VERSION.txt
+      - name: Publish the four CPS assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v2.6.46 osbornedmr.bin tools/debug/updater/updater.bin \
+            tools/backup/dumper/dumper.bin package/VERSION.txt --verify-tag --latest \
+            --repo "$GITHUB_REPOSITORY" --title 'Osborne Firmware 2.6.46' \
+            --notes-file RELEASE-NOTES-v2.6.46.md

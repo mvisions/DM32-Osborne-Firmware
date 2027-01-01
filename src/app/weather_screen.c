@@ -58,18 +58,22 @@
 #define POLL_MS   200
 #define HEAD_Y    LIST_VIEW_TOP
 #define SET_Y     (HEAD_Y + 46) // the two settings
-#define LABEL_Y   (SET_Y + (2 * LIST_VIEW_ROW_HEIGHT))
+#define LABEL_Y   (SET_Y + (3 * LIST_VIEW_ROW_HEIGHT))
 #define ROWS_Y    (LABEL_Y + 20)
-#define ROWS      3 // alerts shown
+#define ROWS      2
 #define WIDE      0x02 // codeplug_channel_t flag4
 #define RX_ONLY   0x04
 #define NO_ECO    0x20 // libre_dmr_flag1
 #define CHANNELS  7
 
-enum { ROW_CHANNEL, ROW_SOUND, ROW_ALERTS }; // the rows, then the alerts
+enum { ROW_CHANNEL, ROW_REGION, ROW_SOUND, ROW_ALERTS };
 
 // WX1 .. WX7 as the receivers number them, 10 Hz
 static const uint32_t FREQUENCIES[CHANNELS] = {16255000, 16240000, 16247500, 16242500, 16245000, 16250000, 16252500};
+const char weather_regions[][6] = {"NOAA", "WX-EU", "WX-AS", "WX-AF", "WX-NA", "WX-SA", "WX-OC", "WX-AN"};
+#define REGIONS (sizeof(weather_regions) / sizeof(weather_regions[0]))
+static uint16_t members[REGIONS][CHANNELS];
+static uint8_t counts[REGIONS];
 
 static codeplug_channel_t channel;
 static weather_settings_t set;
@@ -86,8 +90,56 @@ static int16_t dbm;
 
 static const ui_screen_t read_screen;
 
+static bool read_local(int number)
+{
+    return codeplug_channel_in_use(number) && codeplug_get_channel(number, &channel) &&
+           ((channel.mode == CODEPLUG_MODE_AM) || (channel.mode == CODEPLUG_MODE_FM)) &&
+           codeplug_frequency_is_valid(channel.rx_freq);
+}
+
+static void load_regions(void)
+{
+    codeplug_zone_t zone;
+    char name[CODEPLUG_NAME_LENGTH + 1];
+    int total = codeplug_zone_count() - 1;
+
+    memset(counts, 0, sizeof(counts));
+    counts[0] = CHANNELS;
+    for (int index = 0; index < total; index++) {
+        if (!codeplug_get_zone(index, &zone)) {
+            continue;
+        }
+        codeplug_name_to_string(zone.name, name, CODEPLUG_NAME_LENGTH);
+        for (int region = 1; region < REGIONS; region++) {
+            if (strcmp(name, weather_regions[region]) != 0) {
+                continue;
+            }
+            for (int slot = 0; (slot < zone.channel_count) && (counts[region] < CHANNELS); slot++) {
+                if (read_local(zone.channels[slot])) {
+                    members[region][counts[region]++] = zone.channels[slot];
+                }
+            }
+        }
+    }
+}
+
 static void tune(void)
 {
+    if ((set.region >= REGIONS) || !counts[set.region]) {
+        set.region = 0;
+    }
+    if (set.channel >= counts[set.region]) {
+        set.channel = 0;
+    }
+    if (set.region && read_local(members[set.region][set.channel])) {
+        channel.flag4 = RX_ONLY | (channel.flag4 & WIDE);
+        channel.tx_freq = channel.rx_freq;
+        channel.rx_tone = channel.tx_tone = CODEPLUG_CSS_NONE;
+        channel.libre_dmr_flag1 = NO_ECO;
+        channel.not_in_codeplug_flag = 0x01;
+        return;
+    }
+    set.region = 0;
     memset(&channel, 0, sizeof(channel));
     memset(channel.name, 0xFF, sizeof(channel.name));
     channel.mode = CODEPLUG_MODE_FM;
@@ -109,9 +161,9 @@ static const codeplug_channel_t *radio_channel(void)
 static bool poll(int *added)
 {
     int16_t signal = (int16_t)radio_signal_dbm();
-    state_t now = alarm_tone_open() ? STATE_ALERT
+    state_t now = (!set.region && alarm_tone_open()) ? STATE_ALERT
                                     : (!radio_has_carrier() ? STATE_NO_SIGNAL
-                                                            : ((set.always != 0) ? STATE_LISTENING : STATE_STANDBY));
+                                                            : ((set.region || set.always) ? STATE_LISTENING : STATE_STANDBY));
     uint32_t stored = weather_store_changes();
     bool changed = (now != state) || (signal != dbm) || (stored != changes);
 
@@ -136,8 +188,19 @@ static void clamp(int32_t *selected)
 static void change(int row, int step)
 {
     if (row == ROW_CHANNEL) {
-        set.channel = (uint8_t)((set.channel + CHANNELS + (step % CHANNELS)) % CHANNELS);
-    } else if (row == ROW_SOUND) {
+        int count = counts[set.region];
+        set.channel = (uint8_t)((set.channel + count + (step % count)) % count);
+    } else if ((row == ROW_REGION) && step) {
+        uint8_t region = set.region;
+        do {
+            region = (region + REGIONS + ((step > 0) ? 1 : -1)) % REGIONS;
+        } while (!counts[region]);
+        if (region == set.region) {
+            return;
+        }
+        set.region = region;
+        set.channel = 0;
+    } else if ((row == ROW_SOUND) && !set.region) {
         set.always ^= (uint8_t)(step & 1);
     } else {
         return;
@@ -178,6 +241,7 @@ static void enter(void *arg)
         reading = false;
     } else {
         weather_settings_load(&set);
+        load_regions();
         tune();
         changes = weather_store_changes();
     }
@@ -230,7 +294,7 @@ static bool handle(const ui_event_t *ev)
         clamp(selected);
         return true;
     }
-    if (press && (ui_key_digit(ev->key) >= 1) && (ui_key_digit(ev->key) <= CHANNELS)) {
+    if (press && (ui_key_digit(ev->key) >= 1) && (ui_key_digit(ev->key) <= counts[set.region])) {
         set.channel = (uint8_t)(ui_key_digit(ev->key) - 1);
         tune();
         return true;
@@ -298,16 +362,25 @@ static void draw(void)
     draw_head();
     separator_draw(0, SET_Y - 1, FB_WIDTH);
 
-    snprintf(line, sizeof(line), "WX%d", set.channel + 1);
+    if (set.region) {
+        codeplug_name_to_string(channel.name, line, CODEPLUG_NAME_LENGTH);
+    } else {
+        snprintf(line, sizeof(line), "WX%d", set.channel + 1);
+    }
     list_view_row_t row = {
         .icon = ICONS_COUNT, .name = text(TEXT_WX_CHANNEL), .value = line, .selected = (selected == ROW_CHANNEL),
         .adjustable = true,
     };
     list_view_draw_row_at(SET_Y, &row, false);
-    row.name = text(TEXT_WX_SOUND);
-    row.value = text((set.always != 0) ? TEXT_WX_ALWAYS : TEXT_WX_ALERTS_ONLY);
-    row.selected = (selected == ROW_SOUND);
+    row.name = text(TEXT_ZONE);
+    row.value = weather_regions[set.region];
+    row.selected = (selected == ROW_REGION);
     list_view_draw_row_at(SET_Y + LIST_VIEW_ROW_HEIGHT, &row, false);
+    row.name = text(TEXT_WX_SOUND);
+    row.value = text((set.region || set.always) ? TEXT_WX_ALWAYS : TEXT_WX_ALERTS_ONLY);
+    row.selected = (selected == ROW_SOUND);
+    row.adjustable = !set.region;
+    list_view_draw_row_at(SET_Y + 2 * LIST_VIEW_ROW_HEIGHT, &row, false);
     separator_draw(0, LABEL_Y, FB_WIDTH);
     draw_text(WIDGET_SAFE, LABEL_Y + 3, text(TEXT_WX_RECEIVED), &font_roboto14, FONT_ALIGN_LEFT, THEME_COLOUR_TEXT_LABEL);
 

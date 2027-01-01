@@ -56,6 +56,8 @@
 #include "acars_radio.h"
 #include "acars_store.h"
 #include "acars_screen.h"
+#include "custom_data.h"
+#include "weather_screen.h"
 
 #define POLL_MS    200
 #define ROWS       4 // two-line rows under the frequency
@@ -68,20 +70,25 @@
 #define NO_ECO     0x20 // libre_dmr_flag1
 #define SQL        10
 
-// The usual frequencies (10 Hz) and where
+#define PRESET(khz, area, mask) {(khz) / 5, TEXT_ACARS_##area - TEXT_ACARS_WORLD, (mask) | 1}
+#define EU (1u << 1)
+#define ASIA_PACIFIC ((1u << 2) | (1u << 6))
+#define NA (1u << 4)
 static const struct {
-    uint32_t frequency;
-    text_id_t where;
+    uint16_t units_5khz;
+    uint8_t label;
+    uint8_t regions;
 } usual[] = {
-    {13155000, TEXT_ACARS_WORLD},   {13172500, TEXT_ACARS_EUROPE},  {13152500, TEXT_ACARS_EUROPE},
-    {13182500, TEXT_ACARS_EUROPE},  {13185000, TEXT_ACARS_EUROPE},  {13690000, TEXT_ACARS_EUROPE},
-    {13692500, TEXT_ACARS_EUROPE},  {13675000, TEXT_ACARS_EUROPE_AMERICA}, {13002500, TEXT_ACARS_AMERICA},
-    {12912500, TEXT_ACARS_AMERICA}, {13042500, TEXT_ACARS_AMERICA}, {13045000, TEXT_ACARS_AMERICA},
-    {13112500, TEXT_ACARS_AMERICA}, {13147500, TEXT_ACARS_AMERICA}, {13670000, TEXT_ACARS_AMERICA},
-    {13680000, TEXT_ACARS_AMERICA}, {13685000, TEXT_ACARS_AMERICA}, {13145000, TEXT_ACARS_ASIA},
+    PRESET(131550, WORLD, 0xff), PRESET(131725, EUROPE, EU), PRESET(131525, EUROPE, EU),
+    PRESET(131825, EUROPE, EU), PRESET(131850, EUROPE, EU), PRESET(136900, EUROPE, EU),
+    PRESET(136925, EUROPE, EU), PRESET(136750, EUROPE_AMERICA, EU | NA), PRESET(130025, AMERICA, NA),
+    PRESET(129125, AMERICA, NA), PRESET(130425, AMERICA, NA), PRESET(130450, AMERICA, NA),
+    PRESET(131125, AMERICA, NA), PRESET(131475, AMERICA, NA), PRESET(136700, AMERICA, NA),
+    PRESET(136800, AMERICA, NA), PRESET(136850, AMERICA, NA), PRESET(131450, ASIA, ASIA_PACIFIC),
 };
 #define USUAL ((int)(sizeof(usual) / sizeof(usual[0])))
 
+static uint8_t region;
 static codeplug_channel_t channel;
 static acars_record_t record; // the one drawn or read (not on the UI task's stack)
 static uint32_t changes;      // acars_store_changes() as shown
@@ -119,7 +126,7 @@ static const codeplug_channel_t *radio_channel(void)
 static int usual_index(void) // -1: a typed one
 {
     for (int i = 0; i < USUAL; i++) {
-        if (usual[i].frequency == channel.rx_freq) {
+        if (usual[i].units_5khz * 500u == channel.rx_freq) {
             return i;
         }
     }
@@ -130,11 +137,13 @@ static void step_frequency(int steps)
 {
     int at = usual_index();
 
-    if (at < 0) { // from a typed one to the first or the last
-        at = (steps > 0) ? -1 : USUAL;
+    const int direction = steps < 0 ? -1 : 1;
+    if (at < 0 && steps < 0) at = 0;
+    while (steps) {
+        at = (at + USUAL + direction) % USUAL;
+        if (usual[at].regions & (1u << region)) steps -= direction;
     }
-    at = (at + steps) % USUAL;
-    tune(usual[(at < 0) ? (at + USUAL) : at].frequency);
+    if (at >= 0) tune(usual[at].units_5khz * 500u);
 }
 
 static uint32_t entry_now(void)
@@ -191,15 +200,42 @@ static void clamp(int32_t *selected)
     first = MAX(first, 0);
 }
 
-static void format_frequency(uint32_t frequency, char *out, size_t size)
+static int region_count(void)
 {
-    if ((frequency % 100u) == 0) {
-        snprintf(out, size, "%lu.%03lu", (unsigned long)(frequency / 100000u),
-                 (unsigned long)((frequency / 100u) % 1000u));
-    } else {
-        snprintf(out, size, "%lu.%05lu", (unsigned long)(frequency / 100000u), (unsigned long)(frequency % 100000u));
-    }
+    return sizeof(weather_regions) / sizeof(weather_regions[0]);
 }
+
+static void region_name(int index, char *buffer, size_t size)
+{
+    snprintf(buffer, size, "%s", index ? weather_regions[index] + 3 : text(TEXT_SMS));
+}
+
+static void region_pick(int index)
+{
+    uint32_t profile;
+    uint32_t frequency = 0;
+    if (!index && region) channel.rx_freq = 0;
+    region = index;
+    if (custom_data_read(CUSTOM_DATA_TYPE_ACARS, (uint8_t *)&profile, sizeof(profile))) {
+        int saved = profile >> 24;
+        uint32_t value = profile & 0xffffffu;
+        if (saved < region_count() && (!index || index == saved) && value >= 11800000u && value <= 13699750u) {
+            region = saved;
+            frequency = value;
+        }
+    }
+    if (frequency) {
+        tune(frequency);
+    } else if (index) {
+        channel.rx_freq = usual[0].units_5khz * 500u;
+        step_frequency(1);
+    }
+    ui_push(&acars_screen, NULL);
+}
+
+const ui_pick_list_t acars_regions = {
+    .title = TEXT_ACARS, .icon = ICONS_LOCATION, .count = region_count, .name = region_name, .pick = region_pick,
+};
 
 /* ---- the list ---- */
 
@@ -231,8 +267,8 @@ static void enter(void *arg)
     acars_store_open();
     changes = acars_store_changes();
     shown_seq = newest_seq();
-    if (channel.rx_freq == 0) { // the first time since the power on: where the last message came
-        tune((shown_seq != 0) ? record.frequency : usual[0].frequency);
+    if (channel.rx_freq == 0) {
+        tune((shown_seq != 0) ? record.frequency : usual[0].units_5khz * 500u);
     }
     if (reading) {
         *selected = read_index;
@@ -313,9 +349,9 @@ static void draw_head(void)
     int at = usual_index();
     int32_t right = FB_WIDTH - WIDGET_SAFE;
 
-    format_frequency(channel.rx_freq, line, sizeof(line));
+    digit_entry_format_frequency(channel.rx_freq, line, sizeof(line));
     draw_text(WIDGET_SAFE, HEAD_Y + 1, line, &font_roboto24_bold, FONT_ALIGN_LEFT, THEME_COLOUR_TEXT);
-    draw_text(WIDGET_SAFE, HEAD_Y + 27, (at >= 0) ? text(usual[at].where) : "MHz AM", &font_roboto14, FONT_ALIGN_LEFT,
+    draw_text(WIDGET_SAFE, HEAD_Y + 27, (at >= 0) ? text(TEXT_ACARS_WORLD + usual[at].label) : "MHz AM", &font_roboto14, FONT_ALIGN_LEFT,
               THEME_COLOUR_TEXT_LABEL);
     snprintf(line, sizeof(line), "%d dBm", (int)dbm);
     draw_text(right, HEAD_Y + 3, line, &font_roboto17, FONT_ALIGN_RIGHT, receiving ? THEME_COLOUR_RX : THEME_COLOUR_TEXT_DIM);
@@ -474,7 +510,7 @@ static void read_draw(void)
     } else {
         other[0] = '\0';
     }
-    format_frequency(record.frequency, line, sizeof(line) - 12);
+    digit_entry_format_frequency(record.frequency, line, sizeof(line) - 12);
     snprintf(&line[strlen(line)], 12, "  %d dBm", (int)record.dbm);
     read_line(3, line, other);
     separator_draw(WIDGET_SAFE, READ_TEXT - 4, FB_WIDTH - (2 * WIDGET_SAFE));

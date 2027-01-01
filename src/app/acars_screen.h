@@ -30,9 +30,11 @@
 #define DM32_ACARS_SCREEN_H
 
 #include "ui.h"
+#include "list_screen.h"
 
 // The ACARS page (#759, main menu "ACARS"): the aircraft's text messages received while it is open, and those kept in
 // the flash; the radio on the page's own frequency in AM, the speaker silent
 extern const ui_screen_t acars_screen;
+extern const ui_pick_list_t acars_regions;
 
 #endif

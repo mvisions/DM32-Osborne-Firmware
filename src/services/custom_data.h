@@ -56,6 +56,7 @@
 #define CUSTOM_DATA_TYPE_TETRA_MEM        0x4454000D // m17forge_tetra_radio.c: TMO/DMO filter and group memories
 #define CUSTOM_DATA_TYPE_HOME_MEMORY      0x4454000E // app/home_memory.c: saved GPS destinations
 #define CUSTOM_DATA_TYPE_WEATHER          0x44540011 // weather_store.c: NOAA SAME alert radio settings
+#define CUSTOM_DATA_TYPE_ACARS            0x44540012
 #define CUSTOM_DATA_TYPE_MENU_PLACES     0x4D454E55 // list.c ("MENU")
 
 uint32_t custom_data_find(uint32_t type, uint32_t *length);                  // the data address in the window; 0: none

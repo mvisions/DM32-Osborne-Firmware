@@ -135,26 +135,20 @@ void weather_settings_save(const weather_settings_t *s)
 
 /* ---- what the codes mean (NWSI 10-1712 A.4, 47 CFR 11.31) ---- */
 
-static const struct {
-    char code[4];
-    uint16_t name;
-} EVENTS[] = {
-    {"TOR", TEXT_WX_TOR}, {"TOA", TEXT_WX_TOA}, {"SVR", TEXT_WX_SVR}, {"SVA", TEXT_WX_SVA},
-    {"SVS", TEXT_WX_SVS}, {"SPS", TEXT_WX_SPS}, {"SMW", TEXT_WX_SMW}, {"FFW", TEXT_WX_FFW},
-    {"FFA", TEXT_WX_FFA}, {"FFS", TEXT_WX_FFS}, {"FLW", TEXT_WX_FLW}, {"FLA", TEXT_WX_FLA},
-    {"FLS", TEXT_WX_FLS}, {"CFW", TEXT_WX_CFW}, {"CFA", TEXT_WX_CFA}, {"HUW", TEXT_WX_HUW},
-    {"HUA", TEXT_WX_HUA}, {"HLS", TEXT_WX_HLS}, {"TRW", TEXT_WX_TRW}, {"TRA", TEXT_WX_TRA},
-    {"SSW", TEXT_WX_SSW}, {"SSA", TEXT_WX_SSA}, {"TSW", TEXT_WX_TSW}, {"TSA", TEXT_WX_TSA},
-    {"WSW", TEXT_WX_WSW}, {"WSA", TEXT_WX_WSA}, {"BZW", TEXT_WX_BZW}, {"SQW", TEXT_WX_SQW},
-    {"HWW", TEXT_WX_HWW}, {"HWA", TEXT_WX_HWA}, {"EWW", TEXT_WX_EWW}, {"DSW", TEXT_WX_DSW},
-    {"AVW", TEXT_WX_AVW}, {"AVA", TEXT_WX_AVA}, {"EQW", TEXT_WX_EQW}, {"VOW", TEXT_WX_VOW},
-    {"FRW", TEXT_WX_FRW}, {"HMW", TEXT_WX_HMW}, {"NUW", TEXT_WX_NUW}, {"RHW", TEXT_WX_RHW},
-    {"CDW", TEXT_WX_CDW}, {"CEM", TEXT_WX_CEM}, {"LAE", TEXT_WX_LAE}, {"LEW", TEXT_WX_LEW},
-    {"EVI", TEXT_WX_EVI}, {"SPW", TEXT_WX_SPW}, {"CAE", TEXT_WX_CAE}, {"BLU", TEXT_WX_BLU},
-    {"TOE", TEXT_WX_TOE}, {"ADR", TEXT_WX_ADR}, {"NMN", TEXT_WX_NMN}, {"EAN", TEXT_WX_EAN},
-    {"NIC", TEXT_WX_NIC}, {"NPT", TEXT_WX_NPT}, {"RMT", TEXT_WX_RMT}, {"RWT", TEXT_WX_RWT},
-    {"DMO", TEXT_WX_DMO},
+#define WX_EVENT(code) [TEXT_WX_##code - TEXT_WX_TOR] = #code
+static const char EVENTS[][3] = {
+    WX_EVENT(TOR), WX_EVENT(TOA), WX_EVENT(SVR), WX_EVENT(SVA), WX_EVENT(SVS), WX_EVENT(SPS), WX_EVENT(SMW),
+    WX_EVENT(FFW), WX_EVENT(FFA), WX_EVENT(FFS), WX_EVENT(FLW), WX_EVENT(FLA), WX_EVENT(FLS), WX_EVENT(CFW),
+    WX_EVENT(CFA), WX_EVENT(HUW), WX_EVENT(HUA), WX_EVENT(HLS), WX_EVENT(TRW), WX_EVENT(TRA), WX_EVENT(SSW),
+    WX_EVENT(SSA), WX_EVENT(TSW), WX_EVENT(TSA), WX_EVENT(WSW), WX_EVENT(WSA), WX_EVENT(BZW), WX_EVENT(SQW),
+    WX_EVENT(HWW), WX_EVENT(HWA), WX_EVENT(EWW), WX_EVENT(DSW), WX_EVENT(AVW), WX_EVENT(AVA), WX_EVENT(EQW),
+    WX_EVENT(VOW), WX_EVENT(FRW), WX_EVENT(HMW), WX_EVENT(NUW), WX_EVENT(RHW), WX_EVENT(CDW), WX_EVENT(CEM),
+    WX_EVENT(LAE), WX_EVENT(LEW), WX_EVENT(EVI), WX_EVENT(SPW), WX_EVENT(CAE), WX_EVENT(BLU), WX_EVENT(TOE),
+    WX_EVENT(ADR), WX_EVENT(NMN), WX_EVENT(EAN), WX_EVENT(NIC), WX_EVENT(NPT), WX_EVENT(RMT), WX_EVENT(RWT),
+    WX_EVENT(DMO),
 };
+#undef WX_EVENT
+_Static_assert(sizeof(EVENTS) == 57 * 3, "SAME event IDs must be contiguous");
 
 // By the SS of an area: the states and territories, then the marine areas from 57 on; ".." none
 static const char STATES[] =
@@ -165,8 +159,8 @@ static const char *const PARTS[10] = {"", " NW", " N", " NE", " W", " C", " E", 
 const char *weather_event_name(const weather_alert_t *a, char *own)
 {
     for (size_t i = 0; i < (sizeof(EVENTS) / sizeof(EVENTS[0])); i++) {
-        if (memcmp(EVENTS[i].code, a->event, 3) == 0) {
-            return text((text_id_t)EVENTS[i].name);
+        if (memcmp(EVENTS[i], a->event, 3) == 0) {
+            return text((text_id_t)(TEXT_WX_TOR + i));
         }
     }
     memcpy(own, a->event, 3);

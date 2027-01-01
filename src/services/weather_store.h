@@ -76,7 +76,7 @@ typedef struct {
     uint8_t version;
     uint8_t channel; // 0 .. 6
     uint8_t always;  // 1: all heard, 0: the alerts only
-    uint8_t zero;
+    uint8_t region;
 } weather_settings_t;
 void weather_settings_load(weather_settings_t *s);
 void weather_settings_save(const weather_settings_t *s);

@@ -30,8 +30,10 @@
 #define DM32_SATELLITE_SCREEN_H
 
 #include "ui.h"
+#include "list_screen.h"
 
 // The amateur satellites (main menu "Satellite"): the coming passes, a pass, the passes of a satellite
 extern const ui_screen_t satellite_screen;
+extern const ui_pick_list_t noaa_regions;
 
 #endif

@@ -458,14 +458,25 @@ static void home_memory_select(void)
 
 static const ui_custom_t home_memory_action = {.select = home_memory_select};
 
+static const ui_item_t noaa_items[] = {
+    {TEXT_SATELLITE, ICONS_SATELLITE, UI_ITEM_SCREEN, &pick_list_screen, (void *)&noaa_regions},
+    {TEXT_WEATHER, ICONS_FM_RADIO, UI_ITEM_SCREEN, &weather_screen, NULL},
+};
+
+static const ui_list_t noaa_menu = {
+    .title = TEXT_NOAA,
+    .items = noaa_items,
+    .count = sizeof(noaa_items) / sizeof(noaa_items[0]),
+};
+
 static const ui_item_t utilities_items[] = {
     {TEXT_SOS, ICONS_TX, UI_ITEM_CUSTOM, &sos_action, NULL},
     {TEXT_FLASHLIGHT, ICONS_DISPLAY, UI_ITEM_SCREEN, &flashlight_screen, NULL},
     {TEXT_CHESS, ICONS_COUNT, UI_ITEM_SCREEN, &chess_screen, NULL},
     {TEXT_GO_HOME, ICONS_LOCATION, UI_ITEM_CUSTOM, &home_memory_action, NULL},
     {TEXT_GPS, ICONS_LOCATION, UI_ITEM_SCREEN, &gps_screen, NULL},
-    {TEXT_WEATHER, ICONS_FM_RADIO, UI_ITEM_SCREEN, &weather_screen, NULL},
-    {TEXT_ACARS, ICONS_TX, UI_ITEM_SCREEN, &acars_screen, NULL},
+    {TEXT_NOAA, ICONS_SATELLITE, UI_ITEM_LIST, &noaa_menu, NULL},
+    {TEXT_ACARS, ICONS_MAIL, UI_ITEM_SCREEN, &pick_list_screen, (void *)&acars_regions},
     {TEXT_SMS, ICONS_MAIL, UI_ITEM_CUSTOM, &sms_menu_entry, NULL},
     {TEXT_SATELLITE, ICONS_SATELLITE, UI_ITEM_SCREEN, &satellite_screen, NULL},
     {TEXT_LAST_HEARD, ICONS_HISTORY, UI_ITEM_SCREEN, &last_heard_screen, NULL},
@@ -490,23 +501,10 @@ static const ui_item_t main_menu_items[] = {
     {TEXT_SCAN_LOCKOUTS, ICONS_SCAN, UI_ITEM_SCREEN, &pick_list_screen, (void *)&lockouts_list},
 };
 
-static const ui_item_t main_menu_items_hidden[] = {
-    {TEXT_ZONES, ICONS_ZONE, UI_ITEM_SCREEN, &pick_list_screen, (void *)&zone_list},
-    {TEXT_DUAL_WATCH, ICONS_COUNT, UI_ITEM_SCREEN, &dual_watch_screen, NULL},
-    {TEXT_FM_RADIO, ICONS_FM_RADIO, UI_ITEM_SCREEN, &fm_radio_screen, NULL},
-    {TEXT_UTILITIES, ICONS_DISPLAY, UI_ITEM_LIST, &utilities, NULL},
-    {TEXT_OPTIONS, ICONS_SETTINGS, UI_ITEM_LIST, &options, NULL},
-    {TEXT_CONTACTS, ICONS_TALKGROUP, UI_ITEM_LIST, &contacts_menu, NULL},
-    {TEXT_RSSI, ICONS_SIGNAL, UI_ITEM_SCREEN, &rssi_screen, NULL},
-    {TEXT_FIRMWARE_INFO, ICONS_INFO, UI_ITEM_SCREEN, &firmware_info_screen, NULL},
-    {TEXT_RADIO_INFO, ICONS_RADIO_INFO, UI_ITEM_SCREEN, &radio_info_screen, NULL},
-    {TEXT_SCAN_LOCKOUTS, ICONS_SCAN, UI_ITEM_SCREEN, &pick_list_screen, (void *)&lockouts_list},
-};
-
 const ui_list_t main_menu = {
     .title = TEXT_MENU,
-    .items = main_menu_items_hidden,
-    .count = sizeof(main_menu_items_hidden) / sizeof(main_menu_items_hidden[0]),
+    .items = main_menu_items,
+    .count = sizeof(main_menu_items) / sizeof(main_menu_items[0]),
     .keys = main_menu_keys,
 };
 
@@ -546,6 +544,9 @@ const ui_item_t *menus_quick_item(int menu)
 
 int menus_quick_id(const ui_item_t *item)
 {
+    if (ui_arg() == &main_menu) {
+        return -1;
+    }
     for (size_t i = 0; i < (sizeof(quick_menus) / sizeof(quick_menus[0])); i++) {
         if (quick_menus[i].item == item) {
             return quick_menus[i].menu;

@@ -34,5 +34,6 @@
 // The weather radio page (#800, Tools): the seven channels of NOAA (USA) and SASMEX (Mexico), heard always or only when
 // an alert comes, and the alerts received
 extern const ui_screen_t weather_screen;
+extern const char weather_regions[8][6];
 
 #endif
